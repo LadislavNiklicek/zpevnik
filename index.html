@@ -155,6 +155,16 @@ details.help code{background:var(--chorus);padding:0 4px;border-radius:3px}
 #scrollCtl{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:30;display:flex;gap:4px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px;box-shadow:0 4px 18px rgba(0,0,0,.2)}
 #scrollCtl[hidden]{display:none}
 #scrollCtl span{min-width:3em;text-align:center;font-size:13px}
+/* píseň z webu */
+#w_q{width:100%;font-size:16px}
+.wsites{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.wtip{font-size:13px;color:var(--muted);margin:6px 0 8px;line-height:1.4}
+.wpaste{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.wpaste small{color:var(--muted);font-size:12px}
+#w_txt{width:100%;min-height:110px;max-height:30vh;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;box-sizing:border-box}
+#w_t,#w_a{font-size:16px}
+.song.wprev{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 12px 10px;margin-top:10px;font-size:14px}
+.song.wprev:empty{display:none}
 /* print preview */
 #printView{position:fixed;inset:0;z-index:50;overflow:auto;background:#6b6660}
 #printView[hidden]{display:none}
@@ -216,6 +226,7 @@ details.help code{background:var(--chorus);padding:0 4px;border-radius:3px}
 <header id="bar">
   <h1>♪ Zpěvník</h1>
   <button data-act="new" title="Nová píseň">＋ Nová</button>
+  <button data-act="web" title="Najít a vložit píseň z webu">🌐 Z webu</button>
   <button data-act="data" title="Import a export">⇅ Data</button>
   <button data-act="print" title="Tisk a export do PDF">🖨 Tisk / PDF</button>
   <span class="sp"></span>
@@ -1234,6 +1245,157 @@ function convertChordsOverText(text) {
   return out.join('\n');
 }
 
+/* ============ píseň z webu ============ */
+const WEB_LS = 'zpevnik.web';
+const WEB_SITES = [
+  {k:'sm', name:'supermusic.cz', url: q => 'https://supermusic.cz/najdi.php?hladane=' + encodeURIComponent(q),
+   tip:'supermusic.cz: otevři verzi „akordy a text“ a v liště nad písní klepni na <b>📄</b> (Export TXT). V okně, které se otevře, označ a zkopíruj celý text – akordy jsou tam v [závorkách]. (Přímo ze stránky písně se akordy nezkopírují.)'},
+  {k:'ug', name:'Ultimate Guitar', url: q => 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(q),
+   tip:'Ultimate Guitar: otevři verzi <b>Chords</b> a zkopíruj text od názvu po konec písně. Sekce [Chorus], [Verse]… se převedou samy.'},
+  {k:'pa', name:'pisnicky-akordy.cz', url: q => 'https://www.google.com/search?q=' + encodeURIComponent(q + ' site:pisnicky-akordy.cz'),
+   tip:'pisnicky-akordy.cz (hledá se přes Google): otevři píseň a zkopíruj text i s akordy.'},
+  {k:'g', name:'Google', url: q => 'https://www.google.com/search?q=' + encodeURIComponent(q + ' akordy'),
+   tip:'Funguje jakýkoli web, kde jsou akordy na řádku nad textem nebo v [hranatých závorkách].'},
+];
+function webClean(raw) {
+  let t = cleanText(raw).replace(/[   ]/g, ' ').replace(/[​﻿]/g, '');
+  t = t.split('\n').map(l => { let o = ''; for (const ch of l) o += ch === '\t' ? ' '.repeat(8 - o.length % 8) : ch; return o.replace(/\s+$/, ''); }).join('\n');
+  const sm = /^\s*(SŤAHUJ|STIAHNI)\s*$/im.test(t);
+  t = t.replace(/^\s*(SŤAHUJ|STIAHNI)\s*$/gim, '').replace(/\n\s*(Ďalšie|Další) (piesne|písně)\b[\s\S]*$/i, '');
+  // supermusic: závorka s akordy přes víc řádků, víc akordů v jedné závorce, [G ]
+  t = t.replace(/\[([^\]\n]*\n[^\]]*)\]/g, (m, x) => { const y = x.replace(/\n/g, ' '); return x.split('\n').length <= 4 && y.split(/[\s,]+/).filter(Boolean).every(isChord) ? '[' + y + ']' : m; });
+  t = t.replace(/\[([^\]\n]+)\]/g, (m, x) => { const k = x.split(/[\s,]+/).filter(Boolean); return k.length && k.every(isChord) ? k.map(c => '[' + c + ']').join(k.length > 1 ? ' ' : '') : m; });
+  let L = t.split('\n');
+  const SEC = /^\s*\[([^\]]+)\]\s*:?\s*$/;
+  const isSec = l => { const m = l.match(SEC); return m && !m[1].split(/[\s,]+/).every(isChord) ? m[1].trim() : null; };
+  let title = '', artist = '';
+  const hasDir = L.some(l => /^\s*\{\s*(title|t)\s*:/i.test(l));
+  if (!hasDir) {
+    let i = 0; while (i < L.length && !L[i].trim()) i++;
+    const h = [];
+    while (i < L.length && L[i].trim() && h.length < 3) {
+      const l = L[i];
+      if (isChordLine(l) || isSec(l) || /\[[^\]]+\]/.test(l) || l.trim().length > 70) break;
+      h.push(l.trim()); i++;
+    }
+    const after = L.slice(i);
+    if (h.length && h.length <= 2 && (i >= L.length || !L[i].trim()) && after.some(l => l.trim())) {
+      let a = h[0], b = h[1] || '';
+      if (sm && b) [a, b] = [b, a];
+      if (!b && / [-–—] /.test(a)) [a, b] = a.split(/ [-–—] /, 2);
+      title = a.replace(/\s+(chords|tab|tabs|akordy|text)$/i, '').trim(); artist = b.trim();
+      L = after;
+    }
+  }
+  const inline = L.some(l => !isSec(l) && /\[([^\]]+)\]/.test(l) && [...l.matchAll(/\[([^\]]+)\]/g)].some(m => isChord(m[1])));
+  if (!inline) L = convertChordsOverText(L.join('\n')).split('\n');
+  const out = []; let open = null, has = false, start = true, hdr = false;
+  const close = () => { if (open) out.push(open === 'c' ? '{eoc}' : '{eov}'); open = null; has = false; };
+  const CHO = /^((?:\[[^\]]*\]\s*)*)(?:®\s*:?|(?:R|Rf|Ref|Refrén|Refren|Refrain|Chorus)\s*:)\s*/i;
+  const VER = /^((?:\[[^\]]*\]\s*)*)(\d{1,2})\s*[.)]\s+(?=\S)/;
+  for (let l of L) {
+    if (/^\s*\{/.test(l)) { out.push(l); continue; }
+    if (!l.trim()) { if ((open && !has) || hdr) continue; close(); if (out.length && out[out.length - 1] !== '') out.push(''); start = true; continue; }
+    const sec = isSec(l);
+    if (sec) {
+      close(); const n = norm(sec);
+      if (/^(chorus|refren|refrain|ref|r)\b/.test(n)) { out.push('{soc: R:}'); open = 'c'; }
+      else if (/^(verse|sloka|strofa)\b/.test(n)) { const num = n.match(/\d+/); if (num) { out.push(`{sov: ${num[0]}.}`); open = 'v'; } }
+      else out.push(`{c: ${sec.replace(/[{}]/g, '')}}`);
+      start = true; hdr = true; continue;
+    }
+    hdr = false;
+    if (start && !open) {
+      let m = l.match(CHO);
+      if (m && (m[0].length > m[1].length)) {
+        const rest = l.slice(m[0].length);
+        if (!rest.trim() || /^\(?\d+\s*[x×]\)?$/i.test(rest.trim())) { out.push('{chorus: R:' + (rest.trim() ? ' ' + rest.trim() : '') + '}'); start = false; continue; }
+        out.push('{soc: R:}'); open = 'c'; l = m[1] + rest;
+      } else if ((m = l.match(VER))) { out.push(`{sov: ${m[2]}.}`); open = 'v'; l = m[1] + l.slice(m[0].length); }
+    }
+    out.push(l); has = true; start = false;
+  }
+  close();
+  while (out.length && !out[0].trim()) out.shift();
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return {title, artist, body: out.join('\n')};
+}
+function webBuild() {
+  const r = webClean($('#w_txt').value);
+  let body = r.body;
+  const t = $('#w_t').value.trim(), a = $('#w_a').value.trim();
+  body = body.split('\n').filter(l => !/^\s*\{\s*(title|t|artist|a)\s*:/i.test(l)).join('\n').replace(/^\n+/, '');
+  return (t ? `{title: ${t}}\n` : '') + (a ? `{artist: ${a}}\n` : '') + '\n' + body + '\n';
+}
+function webModal() {
+  let dr = {}; try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
+  modal(`<h3>🌐 Píseň z webu</h3>
+    <input type="search" id="w_q" placeholder="Název písně (případně i interpret)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off">
+    <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🔍 ${esc(x.name)}</button>`).join('')}</div>
+    <p class="wtip" id="w_tip">Najdi píseň, zkopíruj její text i s akordy, vrať se sem a klepni na <b>Vložit</b>. Akordy nad textem se převedou samy.</p>
+    <div class="wpaste"><button data-w="paste" class="pri">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small></div>
+    <textarea id="w_txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Sem vlož zkopírovaný text písně…">${esc(dr.txt || '')}</textarea>
+    <div class="mgrid"><label>Název<input type="text" id="w_t" autocomplete="off" value="${esc(dr.t || '')}"></label><label>Interpret<input type="text" id="w_a" autocomplete="off" value="${esc(dr.a || '')}"></label></div>
+    <div class="song wprev" id="w_pv"></div>
+    <div class="mfoot"><button data-w="clear">Vyčistit</button><span class="sp"></span><button data-act="close">Zavřít</button><button data-w="edit">Uložit a upravit</button><button data-w="save" class="pri">Uložit</button></div>`, async e => {
+    const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return;
+    const q = $('#w_q').value.trim();
+    const site = WEB_SITES.find(x => x.k === w);
+    if (site) {
+      $('#w_tip').innerHTML = site.tip + ' Pak se vrať sem a klepni na <b>Vložit</b>.';
+      if (!q) { toast('Napiš název písně'); $('#w_q').focus(); return; }
+      webDraft(); window.open(site.url(q), '_blank', 'noopener'); return;
+    }
+    if (w === 'paste') {
+      try {
+        const t = await navigator.clipboard.readText();
+        if (!t || !t.trim()) { toast('Schránka je prázdná – nejdřív zkopíruj text písně.'); return; }
+        $('#w_txt').value = t; $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true);
+      } catch (err) { toast('Schránku nejde přečíst – vlož text do pole ručně (podržet → Vložit).'); $('#w_txt').focus(); }
+    } else if (w === 'clear') {
+      $('#w_txt').value = $('#w_t').value = $('#w_a').value = ''; $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(); $('#w_q').focus();
+    } else if (w === 'save' || w === 'edit') {
+      if (!$('#w_txt').value.trim()) { toast('Nejdřív vlož text písně.'); return; }
+      if (!$('#w_t').value.trim()) $('#w_t').value = q || 'Píseň z webu';
+      const text = webBuild(), p = parse(text);
+      const dup = db.songs.find(s => { const o = P(s); return norm(o.title) === norm(p.title) && norm(o.artist) === norm(p.artist); });
+      if (dup && !confirm(`Píseň „${p.title}“ už ve zpěvníku máš. Uložit ji i tak jako novou?`)) return;
+      const song = {id: uid(), text, transpose: 0, updated: Date.now()};
+      db.songs.push(song); save();
+      localStorage.removeItem(WEB_LS); closeModal();
+      location.hash = (w === 'edit' ? 'e=' : 's=') + song.id;
+      toast('Uloženo do zpěvníku');
+    }
+  });
+  const ta = $('#w_txt');
+  ta.addEventListener('input', () => { $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true); });
+  ['#w_t', '#w_a'].forEach(id => $(id).addEventListener('input', e => { e.target.dataset.man = '1'; webUpd(); }));
+  $('#w_q').addEventListener('input', webDraft);
+  $('#w_q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-w="sm"]').click(); } });
+  if (dr.t) $('#w_t').dataset.man = '1';
+  if (dr.a) $('#w_a').dataset.man = '1';
+  webUpd();
+  if (!dr.q && !dr.txt) setTimeout(() => $('#w_q')?.focus(), 30);
+}
+function webDraft() {
+  if (!$('#w_q')) return;
+  try { localStorage.setItem(WEB_LS, JSON.stringify({q: $('#w_q').value, txt: $('#w_txt').value, t: $('#w_t').dataset.man ? $('#w_t').value : '', a: $('#w_a').dataset.man ? $('#w_a').value : ''})); } catch (e) {}
+}
+function webUpd(fill) {
+  const raw = $('#w_txt').value;
+  if (!raw.trim()) { $('#w_pv').innerHTML = ''; webDraft(); return; }
+  const r = webClean(raw), q = $('#w_q').value.trim();
+  if (fill || !$('#w_t').value) {
+    const dirT = getDir(r.body, HEAD_FIELDS[0]), dirA = getDir(r.body, HEAD_FIELDS[1]);
+    let qt = q, qa = '';
+    if (/ [-–—] /.test(q)) [qa, qt] = q.split(/ [-–—] /, 2);
+    if (!$('#w_t').dataset.man) $('#w_t').value = dirT || r.title || qt;
+    if (!$('#w_a').dataset.man) $('#w_a').value = dirA || r.artist || qa;
+  }
+  $('#w_pv').innerHTML = songHTML(parse(webBuild()), {tr: 0, chords: true, notes: true, diagrams: false, instrument: S().instrument});
+  webDraft();
+}
+
 /* ============ data: načtení, import, export ============ */
 const DEMO = [
 `{title: Ukázková písnička}
@@ -1988,6 +2150,7 @@ function route() {
   } else {
     state.mode = 'list'; state.id = null;
     $('#main').innerHTML = `<div class="welcome"><h2>Vyber píseň vlevo</h2>
+      <p>Píseň z internetu: <b>🌐 Z webu</b> – najdi ji, zkopíruj a vlož, akordy se převedou samy.</p>
       <p>Nová píseň: <b>＋ Nová</b> – text v ChordPro formátu, nebo vlož text s akordy nad řádky a klikni na <b>⇄ převést</b>.</p>
       <p>V písni můžeš transponovat (−/+), zobrazit akordové značky pro kytaru, ukulele, buzuki, mandolínu… (klikem na značku přepneš jiný hmat) a v režimu <b>✎ Poznámka</b> připisovat poznámky k řádkům.</p>
       <p><b>🖨 Tisk / PDF</b> rozloží písně na stránky tak, aby se sloky ani krátké písně nedělily, a přidá obsah s čísly stran.</p>
@@ -2006,6 +2169,7 @@ $('#list').addEventListener('click', e => { const b = e.target.closest('[data-id
 $('#bar').addEventListener('click', e => {
   const a = e.target.closest('[data-act]')?.dataset.act;
   if (a === 'new') location.hash = 'new';
+  else if (a === 'web') webModal();
   else if (a === 'data') dataMenu();
   else if (a === 'print') printDialog(null);
   else if (a === 'settings') settingsModal();
