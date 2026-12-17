@@ -42,6 +42,8 @@ select,input[type=text],input[type=number],input[type=search],textarea{backgroun
 .vbar .grp{display:flex;align-items:center;gap:2px}
 .vbar .trl{min-width:3.2em;text-align:center;font-size:13px;color:var(--muted)}
 .mob{display:none}
+body.side-off #side{display:none}
+#bar .sidebtn.on{opacity:.55}
 .welcome{padding:40px;max-width:640px;color:var(--muted)}
 .welcome h2{color:var(--ink)}
 /* song */
@@ -208,6 +210,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 @media (max-width:760px){
   #side{width:100%;border:0}
   body.in-song #side{display:none}
+  body.side-off:not(.in-song) #side{display:flex}
   body:not(.in-song) #main{display:none}
   body.in-song #bar{display:none}
   .mob{display:inline-flex}
@@ -236,6 +239,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 </head>
 <body>
 <header id="bar">
+  <button data-act="side" class="desk sidebtn" title="Skrýt / zobrazit seznam písní (klávesa \)">☰</button>
   <h1>♪ Zpěvník</h1>
   <button data-act="new" title="Nová píseň">＋ Nová</button>
   <button data-act="web" title="Najít a vložit píseň z webu">🌐 Z webu</button>
@@ -2281,12 +2285,25 @@ window.addEventListener('hashchange', () => {
   if (editDirty && !confirm('Zahodit neuložené změny?')) { editDirty = false; }
   editDirty = false; route();
 });
+function sideToggle(off) {
+  if (off === undefined) off = !document.body.classList.contains('side-off');
+  document.body.classList.toggle('side-off', off);
+  $('#bar .sidebtn')?.classList.toggle('on', off);
+  try { localStorage.setItem('zpevnik.side', off ? 'off' : 'on'); } catch (_) {}
+}
+sideToggle(localStorage.getItem('zpevnik.side') === 'off');
+document.addEventListener('keydown', e => {
+  if (e.key !== '\\' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('input,textarea,select,[contenteditable]') || !$('#modal').hidden) return;
+  e.preventDefault(); sideToggle();
+});
 $('#q').addEventListener('input', renderList);
 $('#list').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) location.hash = 's=' + b.dataset.id; });
 $('#bar').addEventListener('click', e => {
   const a = e.target.closest('[data-act]')?.dataset.act;
   if (a === 'new') location.hash = 'new';
   else if (a === 'web') webModal();
+  else if (a === 'side') sideToggle();
   else if (a === 'data') dataMenu();
   else if (a === 'print') printDialog(null);
   else if (a === 'settings') settingsModal();
