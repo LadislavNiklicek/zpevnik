@@ -1503,7 +1503,7 @@ function webUpd(fill) {
   if (!raw.trim()) { $('#w_pv').innerHTML = ''; webDraft(); return; }
   const r = webClean(raw), q = $('#w_q').value.trim();
   if (fill || !$('#w_t').value) {
-    const dirT = getDir(r.body, HEAD_FIELDS[0]), dirA = getDir(r.body, HEAD_FIELDS[1]);
+    const dirT = getDir(r.body, HEAD_FIELDS[0]), dirA = getDir(r.body, {aliases: ['artist', 'a']}) || getDir(r.body, HEAD_FIELDS[1]);
     let qt = q, qa = '';
     if (/ [-–—] /.test(q)) [qa, qt] = q.split(/ [-–—] /, 2);
     if (!$('#w_t').dataset.man) $('#w_t').value = dirT || r.title || qt;
