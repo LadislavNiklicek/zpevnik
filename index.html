@@ -163,6 +163,18 @@ details.help code{background:var(--chorus);padding:0 4px;border-radius:3px}
 .wpaste small{color:var(--muted);font-size:12px}
 #w_txt{width:100%;min-height:110px;max-height:30vh;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;box-sizing:border-box}
 #w_t,#w_a{font-size:16px}
+.wsearch{display:flex;gap:6px}.wsearch input{flex:1}
+#w_res{margin:8px 0}
+.wsrc{margin-top:8px}
+.wsrc h4{margin:6px 0 4px;font-size:13px;color:var(--muted);font-weight:600;display:flex;gap:6px;align-items:center}
+.wsrc h4 small{font-weight:400}
+.wres{display:flex;flex-direction:column;gap:4px}
+.wres button{text-align:left;white-space:normal;display:block;width:100%;padding:7px 10px}
+.wres button b{font-weight:600}
+.wres button small{display:block;color:var(--muted);font-size:12px}
+.wres button.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+details.wman{margin-top:10px}
+details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4px 0}
 .song.wprev{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 12px 10px;margin-top:10px;font-size:14px}
 .song.wprev:empty{display:none}
 /* print preview */
@@ -1266,6 +1278,16 @@ function webClean(raw) {
   t = t.replace(/\[([^\]\n]*\n[^\]]*)\]/g, (m, x) => { const y = x.replace(/\n/g, ' '); return x.split('\n').length <= 4 && y.split(/[\s,]+/).filter(Boolean).every(isChord) ? '[' + y + ']' : m; });
   t = t.replace(/\[([^\]\n]+)\]/g, (m, x) => { const k = x.split(/[\s,]+/).filter(Boolean); return k.length && k.every(isChord) ? k.map(c => '[' + c + ']').join(k.length > 1 ? ' ' : '') : m; });
   let L = t.split('\n');
+  // kytarové taby (e|---3---|) do bloku {sot}…{eot}
+  const TABL = /^\s*[A-Ha-h][#b]?\s*\|.*[-–]{2}/;
+  if (L.some(l => TABL.test(l)) && !L.some(l => /^\s*\{\s*(sot|start_of_tab)/i.test(l))) {
+    const o = [];
+    for (let i = 0; i < L.length; i++) {
+      if (TABL.test(L[i]) && TABL.test(L[i + 1] || '')) { o.push('{sot}'); while (i < L.length && TABL.test(L[i])) o.push(L[i++]); o.push('{eot}'); i--; }
+      else o.push(L[i]);
+    }
+    L = o;
+  }
   const SEC = /^\s*\[([^\]]+)\]\s*:?\s*$/;
   const isSec = l => { const m = l.match(SEC); return m && !m[1].split(/[\s,]+/).every(isChord) ? m[1].trim() : null; };
   let title = '', artist = '';
@@ -1275,7 +1297,7 @@ function webClean(raw) {
     const h = [];
     while (i < L.length && L[i].trim() && h.length < 3) {
       const l = L[i];
-      if (isChordLine(l) || isSec(l) || /\[[^\]]+\]/.test(l) || l.trim().length > 70) break;
+      if (/^\s*\{/.test(l) || isChordLine(l) || isSec(l) || /\[[^\]]+\]/.test(l) || l.trim().length > 70) break;
       h.push(l.trim()); i++;
     }
     const after = L.slice(i);
@@ -1288,12 +1310,26 @@ function webClean(raw) {
     }
   }
   const inline = L.some(l => !isSec(l) && /\[([^\]]+)\]/.test(l) && [...l.matchAll(/\[([^\]]+)\]/g)].some(m => isChord(m[1])));
-  if (!inline) L = convertChordsOverText(L.join('\n')).split('\n');
+  if (!inline) {
+    // převod akordů nad textem mimo bloky tabů
+    const o = []; let chunk = [], inTab = false;
+    const fl = () => { if (chunk.length) o.push(...convertChordsOverText(chunk.join('\n')).split('\n')); chunk = []; };
+    for (const l of L) {
+      if (/^\s*\{\s*(sot|start_of_tab)\b/i.test(l)) { fl(); inTab = true; o.push(l); }
+      else if (/^\s*\{\s*(eot|end_of_tab)\b/i.test(l)) { inTab = false; o.push(l); }
+      else if (inTab) o.push(l); else chunk.push(l);
+    }
+    fl(); L = o;
+  }
   const out = []; let open = null, has = false, start = true, hdr = false;
   const close = () => { if (open) out.push(open === 'c' ? '{eoc}' : '{eov}'); open = null; has = false; };
   const CHO = /^((?:\[[^\]]*\]\s*)*)(?:®\s*:?|(?:R|Rf|Ref|Refrén|Refren|Refrain|Chorus)\s*:)\s*/i;
   const VER = /^((?:\[[^\]]*\]\s*)*)(\d{1,2})\s*[.)]\s+(?=\S)/;
+  let tabOn = false;
   for (let l of L) {
+    if (/^\s*\{\s*(sot|start_of_tab)\b/i.test(l)) { close(); tabOn = true; out.push(l); continue; }
+    if (/^\s*\{\s*(eot|end_of_tab)\b/i.test(l)) { tabOn = false; out.push(l); start = true; continue; }
+    if (tabOn) { out.push(l); continue; }
     if (/^\s*\{/.test(l)) { out.push(l); continue; }
     if (!l.trim()) { if ((open && !has) || hdr) continue; close(); if (out.length && out[out.length - 1] !== '') out.push(''); start = true; continue; }
     const sec = isSec(l);
@@ -1320,6 +1356,82 @@ function webClean(raw) {
   while (out.length && !out[out.length - 1].trim()) out.pop();
   return {title, artist, body: out.join('\n')};
 }
+const PROXY_DEF = '';
+const proxyUrl = () => String(S().proxy || PROXY_DEF).trim().replace(/\/+$/, '');
+async function pget(u) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(proxyUrl() + '/?u=' + encodeURIComponent(u), {signal: ctl.signal});
+    if (!r.ok) throw new Error('web odpověděl ' + r.status);
+    return await r.text();
+  } catch (e) { throw new Error(e.name === 'AbortError' ? 'web neodpovídá' : navigator.onLine ? e.message : 'nejsi online'); }
+  finally { clearTimeout(tm); }
+}
+const htmlDoc = h => new DOMParser().parseFromString(h, 'text/html');
+const ugStore = d => { const el = d.querySelector('.js-store'); if (!el) throw new Error('stránku se nepodařilo přečíst'); return JSON.parse(el.getAttribute('data-content')).store.page.data; };
+const SOURCES = [
+  {k:'sm', name:'supermusic.cz',
+   async search(q) {
+     const d = htmlDoc(await pget('https://www.supermusic.cz/najdi.php?hladane=' + encodeURIComponent(q)));
+     return $$('.result-item', d).map(it => {
+       const a = it.querySelector('a[href*="piesen.php?id="]'), type = (it.querySelector('.result-song-type')?.textContent || '').trim();
+       const m = a && a.getAttribute('href').match(/id=(\d+)/);
+       return m && {id: m[1], title: a.textContent.trim(), artist: (it.querySelector('.result-artist')?.textContent || '').trim(), info: type};
+     }).filter(x => x && /akord/i.test(x.info)).slice(0, 10);
+   },
+   async get(x) {
+     const h = await pget(`https://www.supermusic.cz/export.php?idpiesne=${x.id}&typ=TXT&modulacia=0`);
+     const i = h.search(/(SŤAHUJ|STIAHNI)<\/a>/i); if (i < 0) throw new Error('píseň se nepodařilo přečíst');
+     let b = h.slice(h.indexOf('</a>', i) + 4); const j = b.search(/<div style="border-top|<\/td>/i); if (j >= 0) b = b.slice(0, j);
+     b = b.replace(/\r/g, '').replace(/<br\s*\/?>\n?/gi, '\n');
+     return {text: 'SŤAHUJ\n' + htmlDoc(b).body.textContent, title: x.title, artist: x.artist};
+   }},
+  {k:'ug', name:'Ultimate Guitar',
+   async search(q) {
+     const res = ugStore(htmlDoc(await pget('https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(q)))).results || [];
+     return res.filter(r => r.type === 'Chords' && r.tab_url && !r.marketing_type && /\/tab\//.test(r.tab_url))
+       .sort((a, b) => (b.votes || 0) - (a.votes || 0)).slice(0, 8)
+       .map(r => ({url: r.tab_url, title: r.song_name, artist: r.artist_name, info: `akordy · ★ ${(+r.rating || 0).toFixed(1)} (${r.votes || 0} hlasů)` + (r.version > 1 ? ` · verze ${r.version}` : '')}));
+   },
+   async get(x) {
+     const d = ugStore(htmlDoc(await pget(x.url)));
+     const c = String(d.tab_view.wiki_tab.content || '').replace(/\[\/?tab\]/g, '').replace(/\[ch\]([^\[]*)\[\/ch\]/g, '$1');
+     const capo = +(d.tab_view.meta && d.tab_view.meta.capo) || 0, key = d.tab.tonality_name || '';
+     return {text: (key ? `{key: ${key}}\n` : '') + (capo ? `{capo: ${capo}}\n` : '') + c, title: d.tab.song_name || x.title, artist: d.tab.artist_name || x.artist};
+   }},
+];
+let webRes = {};
+async function webSearch() {
+  const q = $('#w_q').value.trim(); if (!q) { $('#w_q').focus(); return; }
+  webDraft();
+  if (!proxyUrl()) { $('#w_res').innerHTML = '<p class="wtip">Hledání napříč weby ještě není zapnuté (chybí prostředník). Zatím použij ruční vložení níže.</p>'; $('details.wman').open = true; return; }
+  $('#w_q').blur();
+  const tok = webRes.tok = {};
+  $('#w_res').innerHTML = SOURCES.map(s => `<div class="wsrc" data-src="${s.k}"><h4>${esc(s.name)} <small>hledám…</small></h4><div class="wres"></div></div>`).join('');
+  await Promise.all(SOURCES.map(async s => {
+    let list, err = '';
+    try { list = await s.search(q); } catch (e) { err = e.message || String(e); }
+    if (webRes.tok !== tok || !$('#w_res')) return;
+    webRes[s.k] = list || [];
+    const box = $(`.wsrc[data-src="${s.k}"]`);
+    box.querySelector('small').textContent = err ? '– chyba: ' + err : list.length ? `– ${list.length}` : '– nic nenalezeno';
+    box.querySelector('.wres').innerHTML = (list || []).map((x, i) => `<button data-wr="${s.k}:${i}"><b>${esc(x.title)}</b>${x.artist ? ' – ' + esc(x.artist) : ''}<small>${esc(x.info || '')}</small></button>`).join('');
+  }));
+}
+async function webPick(btn) {
+  const [k, i] = btn.dataset.wr.split(':'), s = SOURCES.find(x => x.k === k), x = webRes[k] && webRes[k][+i];
+  if (!s || !x) return;
+  $$('.wres button').forEach(b => b.classList.remove('sel')); btn.classList.add('sel');
+  const old = btn.innerHTML; btn.querySelector('small').textContent = 'načítám…';
+  try {
+    const r = await s.get(x);
+    if (!$('#w_txt')) return;
+    $('#w_txt').value = r.text; $('#w_t').value = r.title || ''; $('#w_a').value = r.artist || '';
+    $('#w_t').dataset.man = $('#w_a').dataset.man = '1';
+    webUpd(); btn.innerHTML = old; btn.classList.add('sel');
+    $('#w_pv').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (e) { btn.innerHTML = old; toast('Nepodařilo se načíst: ' + (e.message || e)); }
+}
 function webBuild() {
   const r = webClean($('#w_txt').value);
   let body = r.body;
@@ -1330,15 +1442,20 @@ function webBuild() {
 function webModal() {
   let dr = {}; try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
   modal(`<h3>🌐 Píseň z webu</h3>
-    <input type="search" id="w_q" placeholder="Název písně (případně i interpret)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off">
-    <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🔍 ${esc(x.name)}</button>`).join('')}</div>
-    <p class="wtip" id="w_tip">Najdi píseň, zkopíruj její text i s akordy, vrať se sem a klepni na <b>Vložit</b>. Akordy nad textem se převedou samy.</p>
-    <div class="wpaste"><button data-w="paste" class="pri">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small></div>
+    <div class="wsearch"><input type="search" id="w_q" placeholder="Název písně (případně i interpret)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off"><button data-w="search" class="pri">🔍 Hledat</button></div>
+    <div id="w_res"></div>
+    <details class="wman"${proxyUrl() ? '' : ' open'}><summary>Ručně: jiný web a vložení zkopírovaného textu</summary>
+    <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}</div>
+    <p class="wtip" id="w_tip">Otevři píseň na webu, zkopíruj její text i s akordy, vrať se sem a klepni na <b>Vložit</b>. Akordy nad textem se převedou samy.</p>
+    <div class="wpaste"><button data-w="paste">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small></div>
+    </details>
     <textarea id="w_txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Sem vlož zkopírovaný text písně…">${esc(dr.txt || '')}</textarea>
     <div class="mgrid"><label>Název<input type="text" id="w_t" autocomplete="off" value="${esc(dr.t || '')}"></label><label>Interpret<input type="text" id="w_a" autocomplete="off" value="${esc(dr.a || '')}"></label></div>
     <div class="song wprev" id="w_pv"></div>
     <div class="mfoot"><button data-w="clear">Vyčistit</button><span class="sp"></span><button data-act="close">Zavřít</button><button data-w="edit">Uložit a upravit</button><button data-w="save" class="pri">Uložit</button></div>`, async e => {
+    const wr = e.target.closest('[data-wr]'); if (wr) { webPick(wr); return; }
     const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return;
+    if (w === 'search') { webSearch(); return; }
     const q = $('#w_q').value.trim();
     const site = WEB_SITES.find(x => x.k === w);
     if (site) {
@@ -1371,7 +1488,7 @@ function webModal() {
   ta.addEventListener('input', () => { $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true); });
   ['#w_t', '#w_a'].forEach(id => $(id).addEventListener('input', e => { e.target.dataset.man = '1'; webUpd(); }));
   $('#w_q').addEventListener('input', webDraft);
-  $('#w_q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-w="sm"]').click(); } });
+  $('#w_q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); webSearch(); } });
   if (dr.t) $('#w_t').dataset.man = '1';
   if (dr.a) $('#w_a').dataset.man = '1';
   webUpd();
