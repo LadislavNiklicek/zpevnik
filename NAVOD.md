@@ -32,6 +32,18 @@ Ikona ukazuje stav: ☁ ✓ aktuální, ☁ … probíhá, ☁ ⨯ offline, ☁ 
 Gist je zároveň automatická záloha – na GitHubu je u něj celá historie verzí.
 Klíč zůstává jen v zařízení (nejde do zálohy ani do exportu aplikace).
 
+## Píseň z webu (např. na jam session)
+Tlačítko **🌐 Z webu** nahoře:
+1. Napiš název písně a klepni na web, kde ji chceš hledat (supermusic.cz, Ultimate Guitar, pisnicky-akordy.cz přes Google, nebo celý Google).
+2. Na webu zkopíruj text písně i s akordy:
+   - **supermusic.cz** – na stránce písně klepni na **📄 (Export TXT)** a zkopíruj text z okna, které se otevře. Přímo ze stránky písně se akordy nezkopírují.
+   - **Ultimate Guitar** – otevři verzi *Chords* a zkopíruj text od názvu po konec.
+   - jinde – stačí, když jsou akordy na řádku nad textem nebo v [hranatých závorkách].
+3. Vrať se do zpěvníku a klepni na **📋 Vložit ze schránky** (na iPhonu potvrď bublinu *Vložit*). Akordy se převedou, název a interpret se doplní, refrény (R:, ®:, [Chorus]) a čísla slok se rozpoznají. Pod tím je náhled.
+4. **Uložit** – píseň se otevře a díky synchronizaci se objeví i na ostatních zařízeních. **Uložit a upravit** ji rovnou otevře v editoru.
+
+Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zpěvníkem. Uložené písně fungují i bez signálu.
+
 ## Formát písní (ChordPro)
 ```
 {title: Název}
