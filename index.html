@@ -200,6 +200,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stTop .ky small{display:block;font-size:12px;color:var(--sink)}
 @media (max-width:500px){#stTop{gap:5px}#stTop .trg{margin:0}#stTop .trg button{min-width:42px}#stTop .ky{min-width:50px}#stTop button{padding:4px 7px}}
 #stPg{font-weight:800}
+#stage .md{border:.09em solid var(--sch);color:var(--sch);border-radius:.22em;padding:0 .25em;white-space:nowrap;font-weight:800}
 .k-v{--k:var(--sv)}.k-r{--k:var(--sr)}.k-b{--k:var(--sb)}.k-o{--k:var(--so)}
 .chip{background:var(--k);color:var(--sbg);border-radius:.22em;padding:0 .3em;white-space:nowrap}
 #stBody{flex:1;min-height:0;position:relative;overflow:hidden}
@@ -1789,6 +1790,28 @@ function stEdit(a, b) {
   a.forEach((x, i) => { const n = [i + 1]; b.forEach((y, j) => n.push(Math.min(n[j] + 1, r[j + 1] + 1, r[j] + (x === y ? 0 : 1)))); r = n; });
   return r[b.length];
 }
+const stRoot = c => { const x = splitChord(c); return x ? ((x.root % 12) + 12) % 12 : -1; };
+const stMinor = c => { const x = splitChord(c); return !!x && /^(m(?!aj)|dim|°|ø)/.test(x.suffix || ''); };
+// odhad tóniny části: {r: základní tón, m: mollová}
+function stKey(ch) {
+  if (ch.length < 2) return null;
+  const C = ch.map(c => [stRoot(c), stMinor(c), /7/.test(c)]), L = C.length;
+  let best = null;
+  for (let r = 0; r < 12; r++) for (const m of [false, true]) {
+    if (!C.some(c => c[0] === r && c[1] === m)) continue;
+    let x = 0;
+    C.forEach(([a, mi, sev], i) => {
+      const d = (a - r + 12) % 12, ok = m ? (mi ? [0, 5, 7, 2] : [3, 7, 8, 10]) : (mi ? [2, 4, 9] : [0, 5, 7]);
+      x += (ok.includes(d) ? 1 : -.6) * 3 / L;
+      if (d === 7 && !mi && i + 1 < L && C[i + 1][0] === r && C[i + 1][1] === m) x += (sev ? 1.6 : 1) * 2 / L;
+      if (!mi && sev && d === 0) x -= 1 / L;
+    });
+    if (C[0][0] === r && C[0][1] === m) x += 1;
+    if (C[L - 1][0] === r && C[L - 1][1] === m) x += .8;
+    if (!best || x > best.x) best = {r, m, x};
+  }
+  return best;
+}
 // rozebere píseň na části (sloka, refrén, bridge, ostatní) a pořadí, ve kterém se hrají
 function stageParts(p) {
   const raw = [], info = [];
@@ -1853,6 +1876,8 @@ function stageParts(p) {
   const facts = b => { const ly = b.lines.filter(l => l.t === 'ly'); return {ch: stChords(b), nl: ly.length, nc: ly.filter(l => l.chs.length).length, tx: txt(b)}; };
   const poor = f => f.nc < f.nl * .5;
   const dd = a => a.filter((x, i) => x !== a[i - 1]);
+  // část s basovým tónem, který vypsaná verze nemá, se nesmí schovat
+  const fits = (f, y) => { const r = new Set(y.ch.map(stRoot)); return f.ch.every(c => r.has(stRoot(c))); };
   for (const b of out) {
     if (b.ref != null) { seq.push({b}); continue; }
     const f = b.f = facts(b); let g = null;
@@ -1861,10 +1886,10 @@ function stageParts(p) {
     if (!g) g = same.find(x => { const y = x.rep.f; return y.ch.length && dd(y.ch).join() === dd(f.ch).join() && (b.kind !== 'o' || y.tx === f.tx); });
     if (!g && b.kind !== 'o') {
       if (f.tx) g = same.find(x => x.rep.f.tx === f.tx && (poor(f) || poor(x.rep.f)));
-      if (!g && poor(f)) g = same.slice().sort((x, y) => Math.abs(x.rep.f.nl - f.nl) - Math.abs(y.rep.f.nl - f.nl))[0];
-      if (!g && !poor(f)) g = same.find(x => poor(x.rep.f));
+      if (!g && poor(f)) g = same.filter(x => !f.ch.length || fits(f, x.rep.f)).reverse().sort((x, y) => Math.abs(x.rep.f.nl - f.nl) - Math.abs(y.rep.f.nl - f.nl))[0];
+      if (!g && !poor(f)) g = same.find(x => poor(x.rep.f) && fits(x.rep.f, f));
       if (!g) { // drobná odchylka v akordech → stejná část
-        g = same.find(x => { const a = dd(x.rep.f.ch), c = dd(f.ch), m = Math.max(a.length, c.length); return m >= 6 && stEdit(a, c) / m <= .3; });
+        g = same.find(x => { if (!fits(f, x.rep.f)) return false; const a = dd(x.rep.f.ch), c = dd(f.ch), m = Math.max(a.length, c.length); return m >= 6 && stEdit(a, c) / m <= .3; });
       }
     }
     if (!g) groups.push(g = {kind: b.kind, name: b.name, num: b.num, rep: b});
@@ -1882,6 +1907,31 @@ function stageParts(p) {
     if (!q.g) { q.g = groups.find(g => g.kind === kind && g.miss) || {kind, name: '', miss: true, rep: {lines: [], f: {}}}; if (!groups.includes(q.g)) groups.push(q.g); }
   });
   seq.forEach(q => { q.g.count = (q.g.count || 0) + q.n; });
+  // změna tóniny uvnitř písně: porovnává základní tóny částí; paralelní tóniny (Ami/C) samy o sobě změna nejsou
+  const parts = seq.filter(q => q.g.rep.f && q.g.rep.f.ch && q.g.rep.f.ch.length > 1).map(q => q.g);
+  for (const g of groups) if (g.rep.f && g.rep.f.ch) g.key = stKey(g.rep.f.ch);
+  groups.forEach((g, i) => { // doslova posunutá část přebírá tóninu své předlohy
+    if (!g.key || g.rep.f.ch.length < 3) return;
+    for (const o of groups.slice(0, i)) {
+      if (!o.key || o.kind !== g.kind || o.rep.f.ch.length < 3) continue;
+      const A = dd(o.rep.f.ch), B = dd(g.rep.f.ch), n = (stRoot(B[0]) - stRoot(A[0]) + 12) % 12;
+      if (!n) continue;
+      const code = (l, k) => l.map(c => (stRoot(c) + k) % 12 + (stMinor(c) ? 'm' : '')), a = code(A, n), b = code(B, 0);
+      if (stEdit(a, b) / Math.max(a.length, b.length) <= .15) { g.key = {r: (o.key.r + n) % 12, m: o.key.m}; g.shift = true; return; }
+    }
+  });
+  // značí se jen posunutá část (+1, +2…) nebo přechod do vzdálené tóniny; příbuzné tóniny (Ami/C, G/D…) ne
+  const sig = k => (k.r + (k.m ? 3 : 0)) % 12;
+  let cur = null;
+  seq.forEach(q => {
+    const k = q.g.key; if (!k || !parts.includes(q.g)) return;
+    if (!cur) { cur = k; return; }
+    const n = (k.r - cur.r + 12) % 12, far = ![0, 2, 5, 7, 10].includes((sig(k) - sig(cur) + 12) % 12);
+    if (!n || !(q.g.shift || cur.shift || far)) return;
+    q.mod = q.g.shift || cur.shift ? {n: n > 6 ? n - 12 : n} : {r: k.r};
+    if (!q.g.mod) q.g.mod = q.mod;
+    cur = {...k, shift: !!q.g.shift};
+  });
   const NM = {v: ['S', 'Sloka'], r: ['R', 'Refrén'], b: ['Br', 'Bridge']};
   for (const k of 'vrb') { const gs = groups.filter(g => g.kind === k); gs.forEach((g, i) => { g.code = NM[k][0] + (gs.length > 1 ? i + 1 : ''); g.title = NM[k][1]; }); }
   groups.filter(g => g.kind === 'o').forEach(g => { const cap = g.name.charAt(0).toUpperCase() + g.name.slice(1); const same = groups.filter(x => x.kind === 'o' && norm(x.name) === norm(g.name)); g.code = (cap.length > 14 ? cap.slice(0, 13) + '…' : cap) + (same.length > 1 ? ' ' + (same.indexOf(g) + 1) : ''); g.title = ''; });
@@ -1909,27 +1959,29 @@ function stLines(b, tr) {
   return out.map(x => typeof x === 'string' ? x : x.h + (x.k > 1 ? ` ${x.k}×` : '') + '</span>');
 }
 // pořadí: stejné za sebou sloučí (R 2×) a opakované dvojice/trojice dá do závorky
-function stRoadHTML(seq) {
+const stMod = (m, tr) => !m ? '' : `<span class="md">${m.n ? (m.n > 0 ? '▲ +' : '▼ −') + Math.abs(m.n) : '→ ' + esc(noteName(m.r + tr))}</span>`;
+function stRoadHTML(seq, tr) {
   const it = [];
   for (const q of seq) {
-    const k = q.g.code, l = it[it.length - 1];
-    if (l && l.k === k) l.n += q.n; else it.push({k, kind: q.g.kind, n: q.n});
+    const k = q.g.code, l = it[it.length - 1], md = stMod(q.mod, tr);
+    if (l && l.k === k && !md) l.n += q.n; else it.push({k, kind: q.g.kind, n: q.n, md});
   }
-  const key = x => x.k + '#' + x.n, one = x => `<span class="chip k-${x.kind}">${esc(x.k)}${x.n > 1 ? ' ' + x.n + '×' : ''}</span>`;
+  const key = x => x.k + '#' + x.n + x.md, one = x => `${x.md ? x.md + ' ' : ''}<span class="chip k-${x.kind}">${esc(x.k)}${x.n > 1 ? ' ' + x.n + '×' : ''}</span>`;
   const out = [];
   for (let i = 0; i < it.length;) {
-    let best = null;
+    let best = null, pre = '';
+    if (it[i].md) { pre = it[i].md + ' '; it[i].md = ''; } // změna tóniny stojí před závorkou
     for (let p = 2; p <= 4; p++) { let r = 1; while (i + (r + 1) * p <= it.length && it.slice(i, i + p).every((x, j) => key(x) === key(it[i + r * p + j]))) r++; if (r > 1 && (!best || r * p > best.r * best.p)) best = {p, r}; }
-    if (best) { out.push(`<span style="white-space:nowrap">( ${it.slice(i, i + best.p).map(one).join(' ')} ) ${best.r}×</span>`); i += best.p * best.r; }
-    else out.push(one(it[i++]));
+    if (best) { out.push(pre + `<span style="white-space:nowrap">( ${it.slice(i, i + best.p).map(one).join(' ')} ) ${best.r}×</span>`); i += best.p * best.r; }
+    else out.push(pre + one(it[i++]));
   }
   return out.join('<i>›</i>');
 }
 function stageData(song) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p), n = x => x > 1 ? ` ${x}×` : '';
-  const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)}${n(g.count)}`, lines: stLines(g.rep, tr)}));
+  const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)}${n(g.count)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
-  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, road: d.seq.length !== d.groups.length ? stRoadHTML(d.seq) : ''};
+  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, road: d.seq.length !== d.groups.length || d.seq.some(q => q.mod) ? stRoadHTML(d.seq, tr) : ''};
 }
 const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn${/^<span class="c[hm]"/.test(l) ? '' : ' tx'}">${l}</div>`).join('')}</div>`;
 // rozdělí části do sloupců šířky w a výšky h; vrátí sloupce nebo null, když se nevejdou

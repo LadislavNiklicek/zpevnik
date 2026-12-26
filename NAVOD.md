@@ -49,8 +49,9 @@ Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže pís
 - Každá část je tam jednou, nahoře je pořadí: S = sloka, R = refrén, „(S R) 3×“ = sloka a refrén třikrát.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.
+- Změna tóniny uprostřed písně: **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
 - **Jen akordy** schová text a akordy ještě zvětší.
-- Drobné odchylky akordů mezi slokami se nezobrazují, přesné akordy jsou v běžném zobrazení.
+- Drobné odchylky mezi slokami se nezobrazují; sloka s jiným basovým tónem se vypíše zvlášť (S2).
 - Dlouhá píseň se rozdělí na dvě strany, listuje se klepnutím.
 
 ## Formát písní (ChordPro)
