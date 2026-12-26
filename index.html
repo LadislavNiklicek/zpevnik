@@ -209,7 +209,8 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 .sn{white-space:pre-wrap;line-height:1.06;padding-left:.7em;text-indent:-.7em}
 .sn .sg,.sn .chip{text-indent:0}
 .sn .sg .c,.sn .ch{color:var(--sch);font-weight:800;font-size:1em;line-height:.98}
-.sn .sg .c{padding-right:.22em}
+.sn.tx{font-size:.62em;font-weight:500;line-height:1.12}
+.sn.tx .sg .c{font-size:1.613em;padding-right:.22em}
 .sn .cm{font-style:italic;opacity:.8;font-size:.8em}
 /* print preview */
 #printView{position:fixed;inset:0;z-index:50;overflow:auto;background:#6b6660}
@@ -1771,7 +1772,7 @@ function moreMenu() {
 
 /* ============ velké zobrazení (na pódium) ============ */
 const ST = {on: false, ch: false, page: 0, n: 1, song: null, t: 0};
-try { ST.ch = localStorage.getItem('zpevnik.stage') === 'ch'; } catch (_) {}
+try { ST.ch = localStorage.getItem('zpevnik.stage2') === 'ch'; } catch (_) {}
 const stText = l => l.parts.map(p => p.text).join('');
 const stChords = b => b.lines.filter(l => l.t === 'ly').flatMap(l => l.chs.map(c => c.replace(/♯/g, '#').replace(/♭/g, 'b').replace(/mi(?!n)/g, 'm')));
 const RE_CHOR = /^\s*(?:®|Refr[ée]n|Refrain|Chorus|Ref|R)\s*(\d*)\s*[.:]+\s*:?\s*/i;
@@ -1925,7 +1926,7 @@ function stageData(song) {
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
   return {title: p.title || 'Bez názvu', sub: m.join(' · '), key: p.meta.key ? transposeChord(p.meta.key, tr) : (tr > 0 ? '+' : '') + tr, blocks, road: d.seq.length !== d.groups.length ? stRoadHTML(d.seq) : ''};
 }
-const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn">${l}</div>`).join('')}</div>`;
+const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn${/^<span class="c[hm]"/.test(l) ? '' : ' tx'}">${l}</div>`).join('')}</div>`;
 // rozdělí části do sloupců šířky w a výšky h; vrátí sloupce nebo null, když se nevejdou
 function stagePack(d, meas, f, w, h, maxCols, split) {
   meas.style.width = w + 'px'; meas.style.fontSize = f + 'px';
@@ -1962,7 +1963,7 @@ function stageFit() {
     sg.forEach((g, i) => {
       end.setStart(g.querySelector('.w'), 0);
       if (sg[i + 1]) end.setEndBefore(sg[i + 1]); else end.setEnd(sn, sn.childNodes.length);
-      if (end.toString().trim().length >= g.querySelector('.c').textContent.length * 1.3 + 1) g.classList.add('ov');
+      if (end.toString().trim().length >= g.querySelector('.c').textContent.length * 2.1 + 1) g.classList.add('ov');
     });
   });
   d.blocks.forEach((b, i) => { b.lines = [...$('#stMeas').children[i].querySelectorAll('.sn')].map(x => x.innerHTML); });
@@ -2017,7 +2018,7 @@ window.addEventListener('resize', () => { if (!ST.on) return; clearTimeout(ST.t)
 $('#stage').addEventListener('click', e => {
   const a = e.target.closest('[data-st]')?.dataset.st;
   if (a === 'x') stageClose();
-  else if (a === 'ch') { ST.ch = !ST.ch; ST.page = 0; try { localStorage.setItem('zpevnik.stage', ST.ch ? 'ch' : ''); } catch (_) {} stageFit(); }
+  else if (a === 'ch') { ST.ch = !ST.ch; ST.page = 0; try { localStorage.setItem('zpevnik.stage2', ST.ch ? 'ch' : ''); } catch (_) {} stageFit(); }
   else if (a === 'tr-' || a === 'tr+') { const o = ST.song = curSong() || ST.song; o.transpose = (((o.transpose || 0) + (a === 'tr+' ? 1 : -1)) + 17) % 12 - 5; o.updated = Date.now(); save(); renderView(true); stageFit(); }
   else if (!e.target.closest('#stTop')) stagePage(e.clientX > innerWidth / 3 ? 1 : -1);
 });
