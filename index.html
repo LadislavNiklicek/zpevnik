@@ -193,7 +193,12 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stRoad{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:.12em .3em;line-height:1.15;font-weight:800;padding:.05em 0 .15em}
 #stRoad:empty{display:none}
 #stRoad i{font-style:normal;opacity:.55;font-weight:600}
-#stTop .ky{min-width:2.2em;text-align:center;font-size:24px;font-weight:800;color:var(--sch)}
+#stTop .trg{display:flex;align-items:center;gap:4px;margin-right:6px}
+#stTop .trg button{font-size:28px;line-height:1;min-width:56px;min-height:46px;padding:0;background:var(--sch);border-color:var(--sch);color:var(--sbg);font-weight:800}
+#stTop .ky{min-width:62px;text-align:center;line-height:1;color:var(--sch)}
+#stTop .ky b{display:block;font-size:26px;font-weight:800}
+#stTop .ky small{display:block;font-size:12px;color:var(--sink)}
+@media (max-width:500px){#stTop{gap:5px}#stTop .trg{margin:0}#stTop .trg button{min-width:42px}#stTop .ky{min-width:50px}#stTop button{padding:4px 7px}}
 #stPg{font-weight:800}
 .k-v{--k:var(--sv)}.k-r{--k:var(--sr)}.k-b{--k:var(--sb)}.k-o{--k:var(--so)}
 .chip{background:var(--k);color:var(--sbg);border-radius:.22em;padding:0 .3em;white-space:nowrap}
@@ -1924,7 +1929,7 @@ function stageData(song) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p), n = x => x > 1 ? ` ${x}×` : '';
   const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)}${n(g.count)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
-  return {title: p.title || 'Bez názvu', sub: m.join(' · '), key: p.meta.key ? transposeChord(p.meta.key, tr) : (tr > 0 ? '+' : '') + tr, blocks, road: d.seq.length !== d.groups.length ? stRoadHTML(d.seq) : ''};
+  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, road: d.seq.length !== d.groups.length ? stRoadHTML(d.seq) : ''};
 }
 const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn${/^<span class="c[hm]"/.test(l) ? '' : ' tx'}">${l}</div>`).join('')}</div>`;
 // rozdělí části do sloupců šířky w a výšky h; vrátí sloupce nebo null, když se nevejdou
@@ -1991,7 +1996,7 @@ function stageFit() {
   body.innerHTML = h;
   $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small></div>
     <span id="stPg"></span>
-    <button data-st="tr-" title="O půltón níž">−</button><b class="ky">${esc(d.key)}</b><button data-st="tr+" title="O půltón výš">+</button>
+    <span class="trg"><button data-st="tr-" title="O půltón níž">−</button><span class="ky"><small>${d.tr ? 'posun ' + (d.tr > 0 ? '+' : '−') + Math.abs(d.tr) : d.key ? 'tónina' : 'transpozice'}</small><b>${esc(d.key || '±0')}</b></span><button data-st="tr+" title="O půltón výš">+</button></span>
     <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
     <button data-st="x" title="Zavřít (Esc)">✕</button>`;
   stagePage(0);
