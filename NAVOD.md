@@ -44,6 +44,14 @@ Tlačítko **🌐 Z webu** nahoře:
 
 Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zpěvníkem. Uložené písně fungují i bez signálu.
 
+## Velké zobrazení (na pódium)
+Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) roztáhne píseň přes celou obrazovku co největším písmem – jen text a akordová písmena, bez tabů a diagramů.
+- Každá část je vypsaná jednou a nahoře je pořadí: S = sloka, R = refrén, Br = bridge, „(S R) 3×“ = sloka a refrén třikrát. Když mají sloky různé akordy, jsou S1, S2…
+- Hvězdička (S*) = tahle sloka má akordy trochu jiné než vypsaná; přesně je najdeš pod **Všechny texty**.
+- **Všechny texty** vypíše i ostatní sloky.
+- Tlačítko **1 strana** rozloží píseň na 2 nebo 3 strany s větším písmem. Listuje se klepnutím (levá třetina = zpět), šipkami nebo pedálem.
+- Správné rozpoznání závisí na označení částí v písni: {sov: 1.}, {soc: R:}, {sob}, {chorus: R: 2×}, {c: Sólo}.
+
 ## Formát písní (ChordPro)
 ```
 {title: Název}
