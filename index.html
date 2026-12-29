@@ -2155,7 +2155,7 @@ function stageOpen() {
   const song = curSong(); if (!song || state.mode !== 'view') return;
   stopScroll(); bassStop();
   ST.on = true; ST.song = song; ST.page = 0;
-  $('#stage').hidden = false; stageFit(); wake(true);
+  $('#stage').hidden = false; stageFit(); wake();
   const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
   if (fs && !navigator.standalone && !matchMedia('(display-mode:standalone)').matches) try { const r = fs.call(el); if (r && r.catch) r.catch(() => {}); } catch (_) {}
 }
@@ -2267,17 +2267,26 @@ function startScroll() {
   };
   scr.raf = requestAnimationFrame(step);
   $('#scrollCtl').hidden = false; $('#scSpeed').textContent = S().scrollSpeed;
-  wake(true);
+  wake();
 }
 function stopScroll() { scr.on = false; cancelAnimationFrame(scr.raf); $('#scrollCtl').hidden = true; }
-let wl = null;
-async function wake(on) {
+// obrazovka nezhasne, dokud je zpěvník otevřený a vidět; zámek systém občas zruší, proto se obnovuje i při ťuknutí
+let wl = null, wlBusy = false, wlErr = '';
+async function wake() {
+  const want = S().wake && document.visibilityState === 'visible';
+  if (wlBusy || !!wl === !!want) return wakeInfo();
+  if (!('wakeLock' in navigator)) { wlErr = 'tahle verze systému to neumí'; return wakeInfo(); }
+  wlBusy = true;
   try {
-    if (on && S().wake && 'wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); }
-    else if (!on && wl) { await wl.release(); wl = null; }
-  } catch (e) {}
+    if (want) { const l = await navigator.wakeLock.request('screen'); wl = l; wlErr = ''; l.addEventListener('release', () => { if (wl === l) wl = null; wakeInfo(); }); }
+    else { const l = wl; wl = null; await l.release(); }
+  } catch (e) { wlErr = 'systém to teď nepovolil (třeba režim nízké spotřeby)'; }
+  wlBusy = false; wakeInfo();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.mode === 'view') wake(true); });
+function wakeInfo() { const el = $('#wakeState'); if (el) el.textContent = wl ? '✓ Teď je zapnuté, obrazovka nezhasne.' : !S().wake ? 'Vypnuté.' : '✗ Teď nefunguje' + (wlErr ? ': ' + wlErr : '') + '.'; }
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('pageshow', wake);
+document.addEventListener('click', () => { if (!wl) wake(); }, true);
 
 /* ============ editor ============ */
 const NEW_TEMPLATE = `{sov: 1.}
@@ -2558,7 +2567,8 @@ function settingsModal() {
   </div>
   <div class="checks" style="flex-direction:column;align-items:flex-start">
     <label><input type="checkbox" id="s_czech"> Česká notace akordů (H = h, B = b / Bb)</label>
-    <label><input type="checkbox" id="s_wake"> Nezhasínat obrazovku při zobrazení písně (mobil)</label>
+    <label><input type="checkbox" id="s_wake"> Nezhasínat a nezamykat obrazovku, dokud je zpěvník otevřený</label>
+    <small id="wakeState" style="color:var(--muted);margin-left:24px"></small>
   </div>
   <div style="margin-top:10px"><button data-act="stest">🔊 Test zvuku</button><pre id="stestOut" style="white-space:pre-wrap;font-size:11px;color:var(--muted);margin:6px 0 0"></pre></div>
   <div class="mfoot"><span class="sp"></span><button data-act="close">Zrušit</button><button data-act="sok" class="pri">Uložit</button></div>`, e => {
@@ -2571,6 +2581,7 @@ function settingsModal() {
   });
   $('#s_instr').value = st.instrument; $('#s_theme').value = st.theme; $('#s_speed').value = st.scrollSpeed;
   $('#s_czech').checked = st.czech; $('#s_wake').checked = st.wake; $('#s_out').value = st.bassOut || 'auto';
+  wakeInfo();
 }
 function applyTheme() {
   const t = S().theme;
@@ -2726,7 +2737,7 @@ function route() {
   }
   document.body.classList.toggle('in-song', state.mode !== 'list');
   renderList();
-  wake(state.mode === 'view');
+  wake();
 }
 window.addEventListener('hashchange', () => {
   if (editDirty && !confirm('Zahodit neuložené změny?')) { editDirty = false; }

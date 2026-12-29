@@ -47,6 +47,9 @@ Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zp�
 
 Stránky stahuje malý prostředník na Cloudflare (`worker.js`, Worker „zpevnik“, bezplatný tarif). Po změně `worker.js` je potřeba kód nasadit znovu v Cloudflare (Workers & Pages → zpevnik → Edit code → Deploy).
 
+## Nezhasínání obrazovky
+Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne (iPad, iPhone i počítač). Boční tlačítko zařízení zamkne vždy a po přepnutí do jiné aplikace platí běžné nastavení. Vypíná se v **⚙ Nastavení**, kde je i vidět, jestli to právě funguje. V ikoně na ploše je potřeba iPadOS / iOS 18.4 nebo novější.
+
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
 - Každá část je tam jednou, nahoře je pořadí: S = sloka, R = refrén, „(S R) 3×“ = sloka a refrén třikrát.
