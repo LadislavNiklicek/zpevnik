@@ -52,7 +52,8 @@ Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne 
 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
-- Každá část je tam jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… Kolikrát a v jakém pořadí se hrají, zobrazení neuvádí.
+- Každá část je tam jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… **2×** u části = hraje se dvakrát za sebou, než přijde jiná (třeba dvě sloky a pak refrén); **poprvé 2×** nebo **naposled 2×** = jen tehdy. Když to z textu není jasné, nepíše se nic.
+- Když je sloka a refrén popletený, píseň nemá části označené a zpěvník je odhaduje. Oprava: **Upravit**, klepni do odstavce a pak nahoře na **Sloka** nebo **Refrén**.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.
 - Změna tóniny uprostřed písně: **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
@@ -82,6 +83,8 @@ Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže pís
 ```
 Text zkopírovaný z webu ve tvaru „akordy na řádku nad textem“ převede tlačítko *⇄ Akordy nad textem → ChordPro*
 v editoru (a automaticky i při importu .txt).
+
+Tlačítka *Sloka* a *Refrén* v editoru označí odstavec, ve kterém je kurzor (nebo označený text). Když už označený je, přeznačí ho.
 
 ## Tisk / PDF
 *🖨 Tisk / PDF* → zvol papír, sloupce, písmo a písně → *Vytvořit náhled* → *Tisk / Uložit jako PDF*
