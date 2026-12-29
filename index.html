@@ -206,7 +206,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stage .est .sn .sg .c{opacity:.72}
 #stage .nb{display:inline-block;vertical-align:top;white-space:nowrap;text-indent:0}
 #stage .sx{display:inline-block;vertical-align:top;text-indent:0;white-space:pre;margin-bottom:.12em}
-#stage .sx .c{display:block;color:var(--sch);font-weight:800;font-size:1.351em;line-height:.95;padding-right:.22em}
+#stage .sx .c{display:block;color:var(--sch);font-weight:800;font-size:1.163em;line-height:.95;padding-right:.22em}
 #stage .sx .v{display:flex;line-height:1.26}
 #stage .sx .hy::after{content:'';flex:1;border-bottom:.06em solid;opacity:.45;margin-bottom:.32em}
 #stage{--v0:#000;--v1:#0b55b8;--v2:#0b7a2f;--v3:#a34a00;--v4:#6d2fb5}
@@ -234,8 +234,10 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 .sn{white-space:pre-wrap;line-height:1.06;padding-bottom:.16em;padding-left:.7em;text-indent:-.7em}
 .sn .sg,.sn .chip{text-indent:0}
 .sn .sg .c,.sn .ch{color:var(--sch);font-weight:800;font-size:1em;line-height:.98}
-.sn.tx{font-size:.74em;font-weight:500;line-height:1.16;padding-bottom:.34em}
-.sn.tx .sg .c{font-size:1.351em;padding-right:.22em}
+.sn.tx{font-family:system-ui,-apple-system,sans-serif;font-size:.86em;font-weight:500;line-height:1.16;padding-bottom:calc(.32em + var(--air,0px))}
+#stBody.cn .sn.tx{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+.sn.tx .c{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}
+.sn.tx .sg .c{font-size:1.163em;padding-right:.22em}
 .sn .cm{font-style:italic;opacity:.8;font-size:.8em}
 /* print preview */
 #printView{position:fixed;inset:0;z-index:50;overflow:auto;background:#6b6660}
@@ -2337,6 +2339,7 @@ function stageFit() {
     <span class="seg">${[['all', 'Celá'], ['stack', 'Pod sebou'], ['brief', 'Zkráceně']].map(([k, t]) => `<button data-st="m-${k}"${ST.mode === k ? ' class="on"' : ''}>${t}</button>`).join('')}</span>
     <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
     <button data-st="x" title="Zavřít (Esc)">✕</button>`;
+  body.style.setProperty('--air', '0px');
   let meas, folded = false;
   const prep = fold => {
   if (fold !== null) { d = stageData(ST.song, fold); folded = fold; }
@@ -2354,7 +2357,7 @@ function stageFit() {
   meas = $('#stMeas');
   };
   prep(null);
-  const W = body.clientWidth, GOOD = small ? 14 : 24, LOW = small ? 11 : 17, HARD = small ? 12 : 14;
+  const W = body.clientWidth, GOOD = small ? 13 : 21, LOW = small ? 10 : 15, HARD = small ? 10.3 : 12;
   const search = pages => {
     let best = null;
     for (const split of [false, true]) for (let c = 1; c <= 4; c++) {
@@ -2370,10 +2373,15 @@ function stageFit() {
   };
   // vždy jedna strana: 1. celé řádky, 2. opakovaný refrén jen štítkem, 3. zalomené řádky; víc stran jen u extrémně dlouhých
   let r; const nw = on => body.classList.toggle('nw', on), F = x => x ? x.f : 0;
+  // široké písmo, dokud se s ním píseň vejde; jinak (a na telefonu) úzké
+  for (const cn of small ? [true] : [false, true]) {
+  body.classList.toggle('cn', cn); if (folded) prep(false);
   nw(true); r = search(1);
   if (F(r) < GOOD && ST.mode === 'all') {
     const a = r; prep(true); r = search(1);
     if (F(r) < F(a) * 1.08) { prep(false); r = a; }
+  }
+  if (F(r) >= 15.5) break;
   }
   if (F(r) < LOW) {
     nw(false); const x = search(1);
@@ -2393,7 +2401,12 @@ function stageFit() {
   ST.n = Math.max(1, Math.ceil(r.cols.length / r.c)); ST.page = Math.min(ST.page, ST.n - 1); ST.f = r.f; ST.c = r.c;
   let h = '';
   for (let i = 0; i < ST.n; i++) h += `<div class="cols" style="font-size:${r.f}px;gap:${r.g}px">${r.cols.slice(i * r.c, (i + 1) * r.c).map(col => `<div class="col" style="width:${r.w}px">${col.map(([b, a, z]) => stBlock(d.blocks[b], a, z)).join('')}</div>`).join('')}</div>`;
-  body.innerHTML = h;
+  body.innerHTML = h; body.style.setProperty('--air', '0px');
+  if (ST.n === 1) { // volné místo dole se rozdělí mezi řádky
+    const H = body.clientHeight - r.f * .16;
+    const air = Math.min(r.f * .5, ...$$('#stBody .col').map(c => { const e = c.lastElementChild, n = c.querySelectorAll('.sn.tx').length; return e && n ? (H - (e.getBoundingClientRect().bottom - c.getBoundingClientRect().top)) / n : 1e3; }));
+    if (air > 1) body.style.setProperty('--air', (air * .95).toFixed(1) + 'px');
+  }
   stagePage(0);
 }
 function stagePage(d) {
