@@ -33,16 +33,19 @@ Gist je zároveň automatická záloha – na GitHubu je u něj celá historie v
 Klíč zůstává jen v zařízení (nejde do zálohy ani do exportu aplikace).
 
 ## Píseň z webu (např. na jam session)
-Tlačítko **🌐 Z webu** nahoře:
-1. Napiš název písně a klepni na web, kde ji chceš hledat (supermusic.cz, Ultimate Guitar, pisnicky-akordy.cz přes Google, nebo celý Google).
-2. Na webu zkopíruj text písně i s akordy:
-   - **supermusic.cz** – na stránce písně klepni na **📄 (Export TXT)** a zkopíruj text z okna, které se otevře. Přímo ze stránky písně se akordy nezkopírují.
-   - **Ultimate Guitar** – otevři verzi *Chords* a zkopíruj text od názvu po konec.
-   - jinde – stačí, když jsou akordy na řádku nad textem nebo v [hranatých závorkách].
-3. Vrať se do zpěvníku a klepni na **📋 Vložit ze schránky** (na iPhonu potvrď bublinu *Vložit*). Akordy se převedou, název a interpret se doplní, refrény (R:, ®:, [Chorus]) a čísla slok se rozpoznají. Pod tím je náhled.
-4. **Uložit** – píseň se otevře a díky synchronizaci se objeví i na ostatních zařízeních. **Uložit a upravit** ji rovnou otevře v editoru.
+Tlačítko **🌐 Z webu** nahoře. Jsou tři cesty:
 
-Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zpěvníkem. Uložené písně fungují i bez signálu.
+**1. Hledání podle názvu** – napiš název (případně i interpreta) a klepni na **🔍 Hledat**. Výsledky ze supermusic.cz, akordy.kytary.cz a velkyzpevnik.cz se ukážou najednou pod sebou. Klepni na verzi, kterou chceš, zkontroluj náhled a dej **Uložit**. Když se nelíbí, klepni na jinou.
+
+**2. Adresa stránky z jakéhokoli webu** – najdi píseň v prohlížeči, zkopíruj adresu stránky a vlož ji do pole pro hledání (nebo klepni na **📋 Vložit**). Zpěvník stránku stáhne a píseň s akordy z ní vybere sám.
+
+**3. Zkopírovaný text** – pro weby, které stahování nepustí (např. **Ultimate Guitar** a **pisnicky-akordy.cz** mají ochranu proti robotům). Tlačítka *Hledat jinde* web rovnou otevřou. Zkopíruj text písně i s akordy a klepni na **📋 Vložit** (na iPhonu potvrď bublinu *Vložit*). Akordy mohou být na řádku nad textem nebo v [hranatých závorkách].
+
+Název a interpret se doplní samy, refrény (R:, ®:, [Chorus]) a čísla slok se rozpoznají. **Uložit** píseň otevře a díky synchronizaci se objeví i na ostatních zařízeních. **Uložit a upravit** ji rovnou otevře v editoru.
+
+Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zpěvníkem. Uložené písně fungují i bez signálu, hledání a stahování signál potřebuje.
+
+Stránky stahuje malý prostředník na Cloudflare (`worker.js`, Worker „zpevnik“, bezplatný tarif). Po změně `worker.js` je potřeba kód nasadit znovu v Cloudflare (Workers & Pages → zpevnik → Edit code → Deploy).
 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.

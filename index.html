@@ -1400,19 +1400,20 @@ function webClean(raw) {
   while (out.length && !out[out.length - 1].trim()) out.pop();
   return {title, artist, body: out.join('\n')};
 }
-const PROXY_DEF = '';
+const PROXY_DEF = 'https://zpevnik.ladislav-niklicek.workers.dev';
 const proxyUrl = () => String(S().proxy || PROXY_DEF).trim().replace(/\/+$/, '');
 async function pget(u) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 15000);
   try {
     const r = await fetch(proxyUrl() + '/?u=' + encodeURIComponent(u), {signal: ctl.signal});
     if (!r.ok) throw new Error('web odpověděl ' + r.status);
-    return await r.text();
+    const buf = await r.arrayBuffer();
+    const cs = ((r.headers.get('Content-Type') || '').match(/charset=["']?([\w-]+)/i) || new TextDecoder('latin1').decode(buf.slice(0, 4096)).match(/<meta[^>]+charset=["']?([\w-]+)/i) || [])[1] || 'utf-8';
+    try { return new TextDecoder(cs).decode(buf); } catch (e) { return new TextDecoder().decode(buf); }
   } catch (e) { throw new Error(e.name === 'AbortError' ? 'web neodpovídá' : navigator.onLine ? e.message : 'nejsi online'); }
   finally { clearTimeout(tm); }
 }
 const htmlDoc = h => new DOMParser().parseFromString(h, 'text/html');
-const ugStore = d => { const el = d.querySelector('.js-store'); if (!el) throw new Error('stránku se nepodařilo přečíst'); return JSON.parse(el.getAttribute('data-content')).store.page.data; };
 const SOURCES = [
   {k:'sm', name:'supermusic.cz',
    async search(q) {
@@ -1430,31 +1431,120 @@ const SOURCES = [
      b = b.replace(/\r/g, '').replace(/<br\s*\/?>\n?/gi, '\n');
      return {text: 'SŤAHUJ\n' + htmlDoc(b).body.textContent, title: x.title, artist: x.artist};
    }},
-  {k:'ug', name:'Ultimate Guitar',
+  {k:'ky', name:'akordy.kytary.cz',
    async search(q) {
-     const res = ugStore(htmlDoc(await pget('https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(q)))).results || [];
-     return res.filter(r => r.type === 'Chords' && r.tab_url && !r.marketing_type && /\/tab\//.test(r.tab_url))
-       .sort((a, b) => (b.votes || 0) - (a.votes || 0)).slice(0, 8)
-       .map(r => ({url: r.tab_url, title: r.song_name, artist: r.artist_name, info: `akordy · ★ ${(+r.rating || 0).toFixed(1)} (${r.votes || 0} hlasů)` + (r.version > 1 ? ` · verze ${r.version}` : '')}));
+     const d = htmlDoc(await pget('https://akordy.kytary.cz/songs?query=' + encodeURIComponent(q)));
+     return $$('a.song-card[href^="/song/"]', d).slice(0, 8).map(a => ({url: 'https://akordy.kytary.cz' + a.getAttribute('href'), title: oneLine(a.querySelector('.song-card-name')), artist: oneLine(a.querySelector('.song-card-author')), info: 'akordy a text'}));
    },
-   async get(x) {
-     const d = ugStore(htmlDoc(await pget(x.url)));
-     const c = String(d.tab_view.wiki_tab.content || '').replace(/\[\/?tab\]/g, '').replace(/\[ch\]([^\[]*)\[\/ch\]/g, '$1');
-     const capo = +(d.tab_view.meta && d.tab_view.meta.capo) || 0, key = d.tab.tonality_name || '';
-     return {text: (key ? `{key: ${key}}\n` : '') + (capo ? `{capo: ${capo}}\n` : '') + c, title: d.tab.song_name || x.title, artist: d.tab.artist_name || x.artist};
-   }},
+   get: x => pageGet(x, '.sheet-title', '.sheet-author')},
+  {k:'vz', name:'velkyzpevnik.cz',
+   async search(q) {
+     const r = JSON.parse(await pget('https://www.velkyzpevnik.cz/?do=typeaheadSongInterpret&q=' + encodeURIComponent(q)));
+     return r.filter(x => x.type === 'song' && x.url).slice(0, 8).map(x => ({url: new URL(x.url, 'https://www.velkyzpevnik.cz').href, title: x.name, artist: String(x.interpret || '').replace(/^[\s-]+/, ''), info: 'u některých písní jen text'}));
+   },
+   get: x => pageGet(x, 'h1', 'a[title="Detail interpreta"]')},
 ];
+const oneLine = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
+async function pageGet(x, selT, selA) {
+  const h = await pget(x.url), d = htmlDoc(h), r = pageSong(h, x.url);
+  return {text: r.text, title: x.title || oneLine(d.querySelector(selT)) || r.title, artist: x.artist || oneLine(d.querySelector(selA)) || r.artist};
+}
+/* ---- píseň z libovolné adresy ---- */
+const asUrl = t => { const m = String(t || '').trim().match(/^(https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,})(\/\S*)?$/i); return m && (m[1] || m[3]) ? (m[1] || 'https://') + m[2] + (m[3] || '/') : ''; };
+const PG_SKIP = /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|NAV|HEADER|FOOTER|ASIDE|FORM|BUTTON|SELECT|OPTION|TEXTAREA|IFRAME|HEAD)$/;
+const PG_BLOCK = /^(P|DIV|PRE|SECTION|ARTICLE|MAIN|TABLE|TR|UL|OL|LI|H[1-6]|BLOCKQUOTE|DL|DT|DD|FIGURE|HR)$/;
+// akord jako samostatný prvek stránky se označí \x01…\x02
+function pageText(root) {
+  let o = '';
+  const nl = n => { const k = o.match(/\n*$/)[0].length; if (o) o += '\n'.repeat(Math.max(0, n - k)); };
+  (function walk(el, pre) {
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3) {
+        let t = n.data.replace(/\r\n?/g, '\n');
+        if (!pre) { t = t.replace(/[ \t\n]+/g, ' '); if (!o || /[\n ]$/.test(o)) t = t.replace(/^ /, ''); }
+        o += t; continue;
+      }
+      if (n.nodeType !== 1 || PG_SKIP.test(n.tagName.toUpperCase()) || n.hidden) continue;
+      const g = n.tagName.toUpperCase();
+      if (g === 'BR') { o += '\n'; continue; }
+      const p = pre || g === 'PRE' || /white-space:\s*pre/i.test(n.getAttribute('style') || '');
+      const x = n.textContent.trim().replace(/^[\[(]|[\])]$/g, '');
+      if (x && x.length < 12 && isChord(x) && !n.querySelector('br') && (!PG_BLOCK.test(g) || /chord|akord/i.test(n.className))) {
+        const w = n.textContent; if (/\[$/.test(o)) { o += w; continue; }
+        o += (p ? w.match(/^\s*/)[0] : '') + '\x01' + x + '\x02' + (p ? w.match(/\s*$/)[0] : ''); continue;
+      }
+      const b = PG_BLOCK.test(g); if (b) nl(1);
+      walk(n, p);
+      if (b) nl(/^(P|PRE|UL|OL|TABLE|BLOCKQUOTE|H[1-6])$/.test(g) ? 2 : 1);
+    }
+  })(root, root.tagName === 'PRE' || !!root.closest('pre'));
+  const L = o.split('\n').map(l => {
+    if (!l.includes('\x01')) return l;
+    if (!l.replace(/\x01[^\x02]*\x02/g, '').replace(/[\s|:/\-–.,()x×\d]/g, '')) return l.replace(/\x02\x01/g, ' ').replace(/[\x01\x02]/g, '');
+    return l.replace(/\x01/g, '[').replace(/\x02/g, ']');
+  });
+  const br = l => /\[[^\]]+\]/.test(l || '');
+  // část akordů v textu a část na samostatných řádcích → sjednotit
+  if (L.some(br)) for (let i = 0; i < L.length; i++) {
+    if (!isChordLine(L[i]) || br(L[i])) continue;
+    const nx = L[i + 1], over = nx && nx.trim() && !br(nx) && !isChordLine(nx) && /^\s|\S\s{2,}\S/.test(L[i]);
+    if (over) L.splice(i, 2, ...convertChordsOverText(L[i] + '\n' + nx).split('\n'));
+    else L[i] = L[i].trim().split(/\s+/).map(c => isChord(c) ? '[' + c + ']' : c).join(' ');
+  }
+  return L.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+const pageChords = t => t.split('\n').reduce((n, l) => n + (isChordLine(l) ? l.trim().split(/\s+/).filter(isChord).length : [...l.matchAll(/\[([^\]]+)\]/g)].filter(m => m[1].trim().split(/[\s,]+/).every(isChord)).length), 0);
+function pageSong(h, url) {
+  const d = htmlDoc(h);
+  let el = d.body, n = pageChords(pageText(el));
+  if (n < 3) throw new Error('na stránce nejsou vidět akordy – zkopíruj text ručně');
+  // nejmenší část stránky, která má skoro všechny akordy
+  for (;;) { const c = [...el.children].find(k => !PG_SKIP.test(k.tagName.toUpperCase()) && pageChords(pageText(k)) >= n * .8); if (!c) break; el = c; }
+  const text = pageText(el).replace(/^\n+|\s+$/g, '');
+  const clean = t => String(t || '').replace(/\s+/g, ' ').split(/\s+[|•·»]\s+/)[0].replace(/\s*[([]?\b(akordy( a texty?)?|text a akordy|texty? písně|guitar chords|chords|tabs?|ukulele)\b[)\]]?\s*/gi, ' ').replace(/^[\s,:&–-]+|[\s,:&–-]+$/g, '').trim();
+  const h1 = $$('h1', d).map(x => clean(x.textContent)).find(x => x && x.length < 90);
+  let title = h1 || clean(d.querySelector('meta[property="og:title"]')?.content || d.title), artist = '';
+  const m = title.split(/ [-–—] /); if (m.length === 2) [artist, title] = m;
+  return {text, title: title || new URL(url).hostname, artist};
+}
+async function urlSong(url) {
+  const u = new URL(url), id = u.searchParams.get('idpiesne') || u.searchParams.get('id');
+  if (/(^|\.)supermusic\.(cz|sk)$/.test(u.hostname) && id) {
+    let t = {}; try { t = pageSong(await pget(url), url); } catch (e) {}
+    return SOURCES[0].get({id, title: t.title || '', artist: t.artist || ''});
+  }
+  if (/(^|\.)ultimate-guitar\.com$/.test(u.hostname)) throw new Error('Ultimate Guitar stahování nepouští');
+  if (u.hostname === 'akordy.kytary.cz') return SOURCES.find(s => s.k === 'ky').get({url});
+  if (/(^|\.)velkyzpevnik\.cz$/.test(u.hostname)) return SOURCES.find(s => s.k === 'vz').get({url});
+  return pageSong(await pget(url), url);
+}
+async function webLoad(url) {
+  if (!proxyUrl()) { toast('Načítání z adresy ještě není zapnuté.'); return; }
+  const tok = webRes.tok = {}, say = t => { if (webRes.tok === tok && $('#w_res')) $('#w_res').innerHTML = `<p class="wtip">${esc(t)}</p>`; };
+  $('#w_q').value = url; $('#w_q').blur(); say('Načítám stránku…');
+  try {
+    const r = await urlSong(url);
+    if (webRes.tok !== tok || !$('#w_txt')) return;
+    $('#w_txt').value = r.text; $('#w_t').value = r.title || ''; $('#w_a').value = r.artist || '';
+    $('#w_t').dataset.man = r.title ? '1' : ''; $('#w_a').dataset.man = r.artist ? '1' : '';
+    webUpd(); say('Načteno z ' + new URL(url).hostname + '. Zkontroluj název, interpreta a akordy.');
+    $('#w_pv').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (e) { say('Nepodařilo se načíst: ' + (e.message || e) + '. Některé weby stahování nepustí – pak text zkopíruj ručně.'); if ($('details.wman')) $('details.wman').open = true; }
+}
 let webRes = {};
 async function webSearch() {
   const q = $('#w_q').value.trim(); if (!q) { $('#w_q').focus(); return; }
   webDraft();
+  if (asUrl(q)) { webLoad(asUrl(q)); return; }
   if (!proxyUrl()) { $('#w_res').innerHTML = '<p class="wtip">Hledání napříč weby ještě není zapnuté (chybí prostředník). Zatím použij ruční vložení níže.</p>'; $('details.wman').open = true; return; }
   $('#w_q').blur();
   const tok = webRes.tok = {};
-  $('#w_res').innerHTML = SOURCES.map(s => `<div class="wsrc" data-src="${s.k}"><h4>${esc(s.name)} <small>hledám…</small></h4><div class="wres"></div></div>`).join('');
+  $('#w_res').innerHTML = SOURCES.map(s => `<div class="wsrc" data-src="${s.k}"><h4>${esc(s.name)} <small>hledám…</small></h4><div class="wres"></div></div>`).join('')
+    + `<div class="wsrc"><h4>Hledat jinde <small>otevře web; pak zkopíruj adresu písně nebo její text a dej 📋</small></h4><div class="wsites">${WEB_SITES.filter(x => x.k !== 'sm').map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}<button data-w="paste">📋 Vložit</button></div></div>`;
+  const nq = norm(q), hit = x => { const t = norm(x.title); return t === nq ? 0 : (' ' + t.replace(/[^\p{L}\d]+/gu, ' ')).includes(' ' + nq) ? 1 : nq.split(' ').every(w => norm(x.title + ' ' + x.artist).includes(w)) ? 2 : 3; };
   await Promise.all(SOURCES.map(async s => {
     let list, err = '';
-    try { list = await s.search(q); } catch (e) { err = e.message || String(e); }
+    try { list = (await s.search(q)).map((x, i) => [hit(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).filter((x, i, l) => x[0] < 3 || l[0][0] === 3).map(x => x[2]); } catch (e) { err = e.message || String(e); }
     if (webRes.tok !== tok || !$('#w_res')) return;
     webRes[s.k] = list || [];
     const box = $(`.wsrc[data-src="${s.k}"]`);
@@ -1486,7 +1576,8 @@ function webBuild() {
 function webModal() {
   let dr = {}; try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
   modal(`<h3>🌐 Píseň z webu</h3>
-    <div class="wsearch"><input type="search" id="w_q" placeholder="Název písně (případně i interpret)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off"><button data-w="search" class="pri">🔍 Hledat</button></div>
+    <div class="wsearch"><input type="search" id="w_q" placeholder="Název písně, nebo adresa stránky (https://…)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off"><button data-w="search" class="pri">🔍 Hledat</button></div>
+    <p class="wtip">Hledá na třech webech najednou. Z jiného webu: zkopíruj adresu stránky s písní a vlož ji sem nahoru.</p>
     <div id="w_res"></div>
     <details class="wman"${proxyUrl() ? '' : ' open'}><summary>Ručně: jiný web a vložení zkopírovaného textu</summary>
     <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}</div>
@@ -1511,6 +1602,7 @@ function webModal() {
       try {
         const t = await navigator.clipboard.readText();
         if (!t || !t.trim()) { toast('Schránka je prázdná – nejdřív zkopíruj text písně.'); return; }
+        if (asUrl(t)) { webLoad(asUrl(t)); return; }
         $('#w_txt').value = t; $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true);
       } catch (err) { toast('Schránku nejde přečíst – vlož text do pole ručně (podržet → Vložit).'); $('#w_txt').focus(); }
     } else if (w === 'clear') {
@@ -1529,7 +1621,8 @@ function webModal() {
     }
   });
   const ta = $('#w_txt');
-  ta.addEventListener('input', () => { $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true); });
+  ta.addEventListener('input', () => {
+    if (asUrl(ta.value)) { const u = asUrl(ta.value); ta.value = ''; webLoad(u); return; } $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(true); });
   ['#w_t', '#w_a'].forEach(id => $(id).addEventListener('input', e => { e.target.dataset.man = '1'; webUpd(); }));
   $('#w_q').addEventListener('input', webDraft);
   $('#w_q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); webSearch(); } });
@@ -1545,7 +1638,7 @@ function webDraft() {
 function webUpd(fill) {
   const raw = $('#w_txt').value;
   if (!raw.trim()) { $('#w_pv').innerHTML = ''; webDraft(); return; }
-  const r = webClean(raw), q = $('#w_q').value.trim();
+  const r = webClean(raw), q = asUrl($('#w_q').value) ? '' : $('#w_q').value.trim();
   if (fill || !$('#w_t').value) {
     const dirT = getDir(r.body, HEAD_FIELDS[0]), dirA = getDir(r.body, {aliases: ['artist', 'a']}) || getDir(r.body, HEAD_FIELDS[1]);
     let qt = q, qa = '';
