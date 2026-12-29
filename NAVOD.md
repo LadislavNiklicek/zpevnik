@@ -52,15 +52,17 @@ Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne 
 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
-- Každá část je tam jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… **2×** u části = hraje se dvakrát za sebou, než přijde jiná (třeba dvě sloky a pak refrén); **poprvé 2×** nebo **naposled 2×** = jen tehdy. Když to z textu není jasné, nepíše se nic.
-- Nahoře vlevo **↻ celé 3×** = to, co vidíš, se zahraje třikrát dokola. **↻ S R 2×, pak S** = dvakrát sloka a refrén, na konec ještě sloka.
+- Ukáže se **celá píseň**: všechny sloky a refrény za sebou, jak se hrají. Sloky jsou očíslované S1, S2, S3… Sloka zapsaná bez akordů má u názvu třeba **jako S1** = stejné akordy jako první sloka.
+- Tlačítko **Zkráceně** přepne na stručnou verzi s větším písmem, **Celá píseň** zpátky. Volba se pamatuje.
+- Ve zkrácené verzi je každá část jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… **2×** u části = hraje se dvakrát za sebou, než přijde jiná (třeba dvě sloky a pak refrén); **poprvé 2×** nebo **naposled 2×** = jen tehdy. Když to z textu není jasné, nepíše se nic.
+- Ve zkrácené verzi je nahoře vlevo **↻ celé 3×** = to, co vidíš, se zahraje třikrát dokola. **↻ S R 2×, pak S** = dvakrát sloka a refrén, na konec ještě sloka.
 - Když je sloka a refrén popletený, píseň nemá části označené a zpěvník je odhaduje. Oprava: **Upravit**, klepni do odstavce a pak nahoře na **Sloka** nebo **Refrén**.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.
 - Změna tóniny uprostřed písně je **růžově** (štítek i rámeček části): **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
 - **Jen akordy** schová text a akordy ještě zvětší.
-- Drobné odchylky mezi slokami se nezobrazují; sloka s jiným basovým tónem se vypíše zvlášť (S2).
-- Dlouhá píseň se rozdělí na dvě strany, listuje se klepnutím.
+- Drobné odchylky mezi slokami se ve zkrácené verzi nezobrazují; sloka s jiným basovým tónem se vypíše zvlášť (S2).
+- Dlouhá píseň se rozdělí na víc stran (nahoře je třeba 1/2), listuje se klepnutím.
 
 ## Formát písní (ChordPro)
 ```
