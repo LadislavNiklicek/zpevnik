@@ -2084,6 +2084,8 @@ function stChordRun(list) { // G C G C G C → (G C) 3×
   for (let p = 1; p <= list.length / 2; p++) if (list.length % p === 0 && list.every((c, i) => c === list[i % p])) { const k = list.length / p; return {t: list.slice(0, p).join(' '), k, g: p > 1}; }
   return {t: list.join(' '), k: 1};
 }
+// předehra, mezihra, dohra a sólo se nezpívají: jen akordy (cizí Intro/Outro zpívané být může)
+const stMute = b => b.kind === 'o' && /p[řr]edehra|mezihra|dohra|s[óo]lo/i.test(b.name || '');
 function stLines(b, tr) {
   if (b.tab) return ['<span class="cm">podle tabu</span>'];
   const out = [], run = list => {
@@ -2096,7 +2098,7 @@ function stLines(b, tr) {
       const tk = l.text.split(/[\s,|–-]+/).filter(Boolean);
       if (tk.length && tk.every(isChord)) run(tk.map(c => transposeChord(c, tr)));
       else if (!ST.ch) out.push(`<span class="cm">${esc(l.text)}</span>`);
-    } else if (ST.ch || !/[\p{L}\d]/u.test(stText(l))) run(l.parts.filter(x => x.chord != null).map(x => transposeChord(x.chord, tr)));
+    } else if (ST.ch || (stMute(b) && b.lines.some(x => x.chs && x.chs.length)) || !/[\p{L}\d]/u.test(stText(l))) run(l.parts.filter(x => x.chord != null).map(x => transposeChord(x.chord, tr)));
     else out.push(lyricHTML(l.parts, {chords: true, tr}));
   }
   return out.map(x => typeof x === 'string' ? x : x.h + (x.k > 1 ? ` ${x.k}×` : '') + '</span>');
