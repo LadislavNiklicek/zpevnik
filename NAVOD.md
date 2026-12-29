@@ -53,7 +53,9 @@ Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
 - Ukáže se **celá píseň**: všechny sloky a refrény za sebou, jak se hrají. Sloky jsou očíslované S1, S2, S3… Sloka zapsaná bez akordů má u názvu třeba **jako S1** = stejné akordy jako první sloka.
-- Tlačítko **Zkráceně** přepne na stručnou verzi s větším písmem, **Celá píseň** zpátky. Volba se pamatuje.
+- Akordy, které v textu chybí, zpěvník **doplní podle první oakordované sloky** (podle slabik). Jsou tlumenější, protože je to odhad; na přesném místě se můžou o slabiku lišit. Do uloženého textu se nic nezapisuje.
+- Nahoře se přepíná **Celá** / **Pod sebou** / **Zkráceně**, volba se pamatuje.
+- **Pod sebou**: akordy jsou jen jednou a pod nimi texty všech slok se stejnými akordy, každá sloka svou barvou (stejnou barvu má štítek S1, S2…). Vlevo nahoře je pořadí, jak se části hrají. Sloka s jinými akordy se vypíše zvlášť.
 - Ve zkrácené verzi je každá část jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… **2×** u části = hraje se dvakrát za sebou, než přijde jiná (třeba dvě sloky a pak refrén); **poprvé 2×** nebo **naposled 2×** = jen tehdy. Když to z textu není jasné, nepíše se nic.
 - Ve zkrácené verzi je nahoře vlevo **↻ celé 3×** = to, co vidíš, se zahraje třikrát dokola. **↻ S R 2×, pak S** = dvakrát sloka a refrén, na konec ještě sloka.
 - Když je sloka a refrén popletený, píseň nemá části označené a zpěvník je odhaduje. Oprava: **Upravit**, klepni do odstavce a pak nahoře na **Sloka** nebo **Refrén**.
