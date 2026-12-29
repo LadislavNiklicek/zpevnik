@@ -53,6 +53,7 @@ Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
 - Každá část je tam jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… **2×** u části = hraje se dvakrát za sebou, než přijde jiná (třeba dvě sloky a pak refrén); **poprvé 2×** nebo **naposled 2×** = jen tehdy. Když to z textu není jasné, nepíše se nic.
+- Nahoře vlevo **↻ celé 3×** = to, co vidíš, se zahraje třikrát dokola. **↻ S R 2×, pak S** = dvakrát sloka a refrén, na konec ještě sloka.
 - Když je sloka a refrén popletený, píseň nemá části označené a zpěvník je odhaduje. Oprava: **Upravit**, klepni do odstavce a pak nahoře na **Sloka** nebo **Refrén**.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.

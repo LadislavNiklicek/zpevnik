@@ -189,6 +189,9 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stage[hidden]{display:none}
 #stTop{display:flex;align-items:center;gap:8px;flex:none;font-size:18px;min-height:42px}
 #stTop .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stTop .tt .rp{font-size:25px;line-height:1.05;font-weight:800;color:var(--sch);overflow:hidden;text-overflow:ellipsis}
+@media(max-width:600px){#stTop:has(.rp){flex-wrap:wrap}#stTop:has(.rp) .tt{flex-basis:100%}}
+#stTop .tt:has(.rp){font-size:15px;line-height:1.1}
 #stTop .tt small{font-size:.88em;opacity:.75;margin-left:.6em}
 #stTop button{background:transparent;color:inherit;border:1.5px solid currentColor;min-height:40px;min-width:44px;font-weight:700}
 #stTop .trg{display:flex;align-items:center;gap:4px;margin-right:6px}
@@ -2066,7 +2069,7 @@ function stageData(song) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p);
   const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
-  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks};
+  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, rep: stRepeat(d)};
 }
 // kolikrát se část hraje za sebou, než přijde jiná: „2×“, „poprvé 2×“, „naposled 2×“; nejasné případy nic
 function stRuns(seq, g) {
@@ -2078,6 +2081,21 @@ function stRuns(seq, g) {
   if (L > 2 && r.slice(0, -1).every(x => x === r[0]) || (L === 2 && r[0] === 1)) return (r[0] > 1 ? r[0] + '×, ' : '') + 'naposled ' + r[L - 1] + '×';
   const big = r.map((x, i) => [x, i]).filter(x => x[0] > 1), ord = ['poprvé', 'podruhé', 'potřetí', 'počtvrté', 'popáté'];
   return big.length === 1 && ord[big[0][1]] ? ord[big[0][1]] + ' ' + big[0][0] + '×' : '';
+}
+// kolikrát dokola se hraje to, co je vidět: „celé 3×“, „S R 2×, pak S“; když se nic pravidelně neopakuje, nic
+function stRepeat(d) {
+  const c = []; let sum = 0;
+  d.seq.forEach(q => { sum += q.n; if (c[c.length - 1] !== q.g) c.push(q.g); });
+  if (c.length === 1) return sum > 1 && sum <= 12 ? `celé ${sum}×` : '';
+  let best = null;
+  for (let a = 0; a <= 1; a++) for (let p = 2; p <= c.length / 2; p++) {
+    let k = 1; while (a + (k + 1) * p <= c.length && c.slice(a, a + p).every((g, j) => g === c[a + k * p + j])) k++;
+    if (k > 1 && c.length - a - k * p <= 3 && (!best || k * p > best.k * best.p)) best = {a, p, k};
+  }
+  if (!best) return '';
+  const {a, p, k} = best, pat = c.slice(a, a + p), nm = l => l.map(g => g.code).join(' '), tail = c.slice(a + k * p);
+  if (!a && !tail.length && new Set(pat).size === p) return `celé ${k}×`;
+  return (a ? nm(c.slice(0, 1)) + ', pak ' : '') + `${nm(pat)} ${k}×` + (tail.length ? (a ? ', nakonec ' : ', pak ') + nm(tail) : '');
 }
 const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn${/^<span class="c[hm]"/.test(l) ? '' : ' tx'}">${l}</div>`).join('')}</div>`;
 // rozdělí části do sloupců šířky w a výšky h; vrátí sloupce nebo null, když se nevejdou
@@ -2108,6 +2126,11 @@ function stageFit() {
   if (!ST.on) return;
   const d = stageData(ST.song), body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
   $('#stage').classList.toggle('dark', S().theme === 'dark' || (S().theme !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches));
+  $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small>${d.rep ? `<div class="rp"${d.rep.length > 28 ? ' style="font-size:17px;white-space:normal"' : ''}>↻ ${esc(d.rep)}</div>` : ''}</div>
+    <span id="stPg"></span>
+    <span class="trg"><button data-st="tr-" title="O půltón níž">−</button><span class="ky"><small>${d.tr ? 'posun ' + (d.tr > 0 ? '+' : '−') + Math.abs(d.tr) : d.key ? 'tónina' : 'transpozice'}</small><b>${esc(d.key || '±0')}</b></span><button data-st="tr+" title="O půltón výš">+</button></span>
+    <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
+    <button data-st="x" title="Zavřít (Esc)">✕</button>`;
   body.innerHTML = `<div id="stMeas">${d.blocks.map(b => stBlock(b, 0, b.lines.length)).join('')}</div>`;
   // akord smí přesahovat nad následující text, když je do dalšího akordu dost místa (jinak by dělal mezery v textu)
   $$('#stMeas .sn').forEach(sn => {
@@ -2140,11 +2163,6 @@ function stageFit() {
   let h = '';
   for (let i = 0; i < ST.n; i++) h += `<div class="cols" style="font-size:${r.f}px;gap:${r.g}px">${r.cols.slice(i * r.c, (i + 1) * r.c).map(col => `<div class="col" style="width:${r.w}px">${col.map(([b, a, z]) => stBlock(d.blocks[b], a, z)).join('')}</div>`).join('')}</div>`;
   body.innerHTML = h;
-  $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small></div>
-    <span id="stPg"></span>
-    <span class="trg"><button data-st="tr-" title="O půltón níž">−</button><span class="ky"><small>${d.tr ? 'posun ' + (d.tr > 0 ? '+' : '−') + Math.abs(d.tr) : d.key ? 'tónina' : 'transpozice'}</small><b>${esc(d.key || '±0')}</b></span><button data-st="tr+" title="O půltón výš">+</button></span>
-    <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
-    <button data-st="x" title="Zavřít (Esc)">✕</button>`;
   stagePage(0);
 }
 function stagePage(d) {
