@@ -24,7 +24,8 @@ button.danger{color:#c0392b}
 button.ghost{border-color:transparent;background:transparent}
 select,input[type=text],input[type=number],input[type=search],textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:34px}
 .sp{flex:1}
-#bar{display:flex;align-items:center;gap:6px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+/* přichycená lišta: jinak iPadOS z ikony na ploše přes horní okraj kreslí rozmazaný přechod */
+#bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:6px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
 #bar h1{font-size:18px;margin:0 8px 0 0;color:var(--accent);letter-spacing:.3px}
 #app{flex:1;display:flex;min-height:0}
 #side{width:300px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
