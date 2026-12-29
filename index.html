@@ -31,6 +31,10 @@ select,input[type=text],input[type=number],input[type=search],textarea{backgroun
 #side{width:300px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
 #side .sh{padding:8px;border-bottom:1px solid var(--line)}
 #q{width:100%}
+#lbar{display:flex;gap:6px;margin-top:6px}
+#lbar select{flex:1;min-width:0}
+#lbar button{flex:none}
+#lbar button[hidden]{display:none}
 #count{font-size:12px;color:var(--muted);padding:4px 10px}
 #list{flex:1;overflow:auto;padding:0 6px 20px}
 #list .it{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:7px 10px;min-height:0;white-space:normal}
@@ -325,7 +329,8 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 </header>
 <div id="app">
   <aside id="side">
-    <div class="sh"><input type="search" id="q" placeholder="Hledat název, interpreta, text…" autocomplete="off"></div>
+    <div class="sh"><input type="search" id="q" placeholder="Hledat název, interpreta, text…" autocomplete="off">
+      <div id="lbar"><select id="lsel" title="Seznam písní" aria-label="Seznam písní"></select><button id="ledit" title="Upravit seznam: písně, název, smazání" aria-label="Upravit seznam" hidden>✎</button></div></div>
     <div id="count"></div>
     <div id="list"></div>
   </aside>
@@ -1801,14 +1806,14 @@ function exportHTML() {
   download(`zpevnik-s-pisnemi-${stamp()}.html`, html, 'text/html;charset=utf-8');
 }
 async function importFiles(files) {
-  let added = 0, updated = 0;
+  let added = 0, updated = 0, inList = '';
   for (const f of files) {
     const t = cleanText(await f.text());
     let parsed = null;
     if (/^\s*[\[{]\s*["\[{]/.test(t)) { try { parsed = JSON.parse(t); } catch (e) {} }
     if (parsed) {
       const r = mergeSongs(Array.isArray(parsed) ? parsed : parsed.songs);
-      added += r.added; updated += r.updated; continue;
+      added += r.added; updated += r.updated; inList = importLists(parsed.lists) || inList; continue;
     }
     const parts = t.split(/^\s*\{\s*(?:new_song|ns)\s*\}\s*$/im);
     for (let part of parts) {
@@ -1824,16 +1829,86 @@ async function importFiles(files) {
     }
   }
   save(); renderList();
-  toast(`Importováno: ${added} nových` + (updated ? `, ${updated} aktualizováno` : ''));
+  toast(`Importováno: ${added} nových` + (updated ? `, ${updated} aktualizováno` : '') + (inList ? ` · seznam ${inList}` : ''));
 }
 
 /* ============ seznam ============ */
+// seznamy (setlisty): zařazení je přímo v písni jako {x_list: Název; Další}, takže se synchronizuje samo
+const listName = t => String(t || '').replace(/[{};\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+const songLists = s => String(P(s).meta.x_list || '').split(';').map(listName).filter(Boolean);
+function allLists() {
+  const m = new Map(); for (const s of db.songs) for (const n of new Set(songLists(s))) m.set(n, (m.get(n) || 0) + 1);
+  return [...m].sort((a, b) => a[0].localeCompare(b[0], 'cs', {sensitivity: 'base', numeric: true}));
+}
+const curList = () => { const n = S().list || ''; return n && allLists().some(x => x[0] === n) ? n : ''; };
+function setLists(song, names) { // bez uložení, vrací true při změně
+  names = [...new Set(names.map(listName).filter(Boolean))];
+  if (names.join(';') === songLists(song).join(';')) return false;
+  const L = song.text.split('\n').filter(l => { const d = l.match(DIR_RE); return !(d && d[1].toLowerCase() === 'x_list'); });
+  if (names.length) { let j = 0; while (j < L.length && DIR_RE.test(L[j]) && fieldIdx((L[j].match(DIR_RE)[1] || '').toLowerCase()) >= 0) j++; L.splice(j, 0, `{x_list: ${names.join('; ')}}`); }
+  song.text = L.join('\n'); song.updated = Date.now(); return true;
+}
+function pickList(n) { S().list = n; save(); $('#list').scrollTop = 0; renderList(); }
+function listModal(name) { // name = '' → nový seznam
+  const inn = s => !!name && songLists(s).includes(name);
+  modal(`<h3>${name ? 'Upravit seznam' : 'Nový seznam'}</h3>
+    <div class="mcol"><label>Název seznamu<input type="text" id="l_name" placeholder="např. Potlach" autocomplete="off" value="${esc(name)}"></label></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:12px"><b style="margin-right:auto">Písně (<span id="l_n"></span>)</b><input type="search" id="l_q" placeholder="Filtrovat"></div>
+    <div class="plist" style="max-height:45vh">${sortedSongs().map(s => `<label style="padding:5px 0"><input type="checkbox" value="${esc(s.id)}"${inn(s) ? ' checked' : ''}> ${esc(P(s).title || 'Bez názvu')} <small>${esc(P(s).artist)}</small></label>`).join('')}</div>
+    <div class="mfoot">${name ? '<button data-act="ldel" class="danger">Smazat seznam</button>' : ''}<span class="sp"></span><button data-act="close">Zrušit</button><button data-act="lsave" class="pri">Uložit</button></div>`, e => {
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'ldel') {
+      if (!confirm(`Smazat seznam „${name}“? Písně ve zpěvníku zůstanou.`)) return;
+      db.songs.forEach(s => { if (inn(s)) setLists(s, songLists(s).filter(x => x !== name)); });
+      closeModal(); pickList(''); toast('Seznam smazán, písně zůstaly');
+    } else if (a === 'lsave') {
+      const nn = listName($('#l_name').value), on = new Set($$('.plist input:checked').map(c => c.value));
+      if (!nn) { toast('Napiš název seznamu.'); $('#l_name').focus(); return; }
+      if (nn !== name && allLists().some(x => x[0] === nn)) { toast('Seznam s tímhle názvem už je.'); $('#l_name').focus(); return; }
+      if (!on.size) { toast('Vyber aspoň jednu píseň.'); return; }
+      db.songs.forEach(s => {
+        const l = songLists(s), has = !!name && l.includes(name), i = l.indexOf(name);
+        if (has && on.has(s.id)) l[i] = nn; else if (has) l.splice(i, 1); else if (on.has(s.id)) l.push(nn); else return;
+        setLists(s, l);
+      });
+      closeModal(); pickList(nn); toast(`Uloženo: ${nn}, ${on.size} písní`);
+    }
+  });
+  const cnt = () => $('#l_n').textContent = $$('.plist input:checked').length + ' vybráno'; cnt();
+  $('.plist').addEventListener('change', cnt);
+  $('#l_q').addEventListener('input', e => { const q = norm(e.target.value); $$('.plist label').forEach(l => l.style.display = norm(l.textContent).includes(q) ? '' : 'none'); });
+}
+function songListsModal(song) {
+  const mine = songLists(song);
+  modal(`<h3>Seznamy – ${esc(P(song).title || 'Bez názvu')}</h3>
+    <div class="plist">${allLists().map(([n]) => `<label style="padding:6px 0"><input type="checkbox" value="${esc(n)}"${mine.includes(n) ? ' checked' : ''}> ${esc(n)}</label>`).join('') || '<small>Zatím žádný seznam není.</small>'}</div>
+    <div class="mcol" style="margin-top:12px"><label>Přidat do nového seznamu<input type="text" id="l_new" placeholder="název (nemusí být)" autocomplete="off"></label></div>
+    <div class="mfoot"><span class="sp"></span><button data-act="close">Zrušit</button><button data-act="lsave" class="pri">Uložit</button></div>`, e => {
+    if (!e.target.closest('[data-act="lsave"]')) return;
+    if (setLists(song, [...$$('.plist input:checked').map(c => c.value), $('#l_new').value])) save();
+    closeModal(); renderList(); toast('Seznamy uloženy');
+  });
+}
+function importLists(lists) { // zařadí písně podle id nebo názvu
+  const key = t => norm(t).replace(/[^\p{L}\d]+/gu, ''); let last = '';
+  for (const x of Array.isArray(lists) ? lists : []) {
+    const n = listName(x && x.name); if (!n) continue;
+    const ids = new Set(x.ids || []), ts = new Set((x.titles || []).map(key)); let k = 0;
+    for (const s of db.songs) if (ids.has(s.id) || ts.has(key(P(s).title))) { k++; setLists(s, [...songLists(s), n]); }
+    if (k) last = n;
+  }
+  if (last) S().list = last;
+  return last;
+}
 function renderList() {
-  const q = norm($('#q').value.trim());
-  let items = sortedSongs();
+  const q = norm($('#q').value.trim()), cl = curList(), al = allLists();
+  $('#lsel').innerHTML = `<option value="">Všechny písně</option>${al.map(([n, k]) => `<option value="=${esc(n)}"${n === cl ? ' selected' : ''}>${esc(n)} (${k})</option>`).join('')}<option value="+">＋ Nový seznam…</option>`;
+  $('#ledit').hidden = !cl;
+  let items = sortedSongs(), all = items.length;
+  if (cl) { items = items.filter(s => songLists(s).includes(cl)); all = items.length; }
   if (q) items = items.filter(s => { const p = P(s); return norm(p.title + ' ' + p.artist).includes(q) || (q.length > 2 && norm(s.text.replace(/\[[^\]]*\]|\{[^}]*\}/g, '')).includes(q)); });
-  $('#count').textContent = q ? `${items.length} z ${db.songs.length} písní` : `${db.songs.length} písní`;
-  $('#list').innerHTML = items.map(s => { const p = P(s); return `<button class="it${s.id === state.id ? ' act' : ''}" data-id="${s.id}"><b>${esc(p.title || 'Bez názvu')}</b>${p.artist ? `<span>${esc(p.artist)}</span>` : ''}</button>`; }).join('') || '<p style="padding:10px;color:var(--muted)">Nic nenalezeno.</p>';
+  $('#count').textContent = q ? `${items.length} z ${all} písní` : `${all} písní`;
+  $('#list').innerHTML = items.map(s => { const p = P(s); return `<button class="it${s.id === state.id ? ' act' : ''}" data-id="${s.id}"><b>${esc(p.title || 'Bez názvu')}</b>${p.artist ? `<span>${esc(p.artist)}</span>` : ''}</button>`; }).join('') || `<p style="padding:10px;color:var(--muted)">Nic nenalezeno${cl ? ` v seznamu ${esc(cl)}` : ''}.</p>`;
 }
 
 /* ============ zobrazení písně ============ */
@@ -1897,6 +1972,7 @@ function moreMenu() {
     <button data-m="bass">${st.bass ? '𝄢 Skrýt basové taby' : '𝄢 Zobrazit basové taby'}</button>
     <div style="display:flex;gap:6px"><button data-m="f-" style="flex:1">A− menší písmo</button><button data-m="f+" style="flex:1">A+ větší písmo</button></div>
     <button data-m="tr0">↺ Zrušit transpozici</button>
+    <button data-m="lists">☰ Zařadit do seznamu…</button>
     <button data-m="print">🖨 Vytisknout / PDF této písně</button>
     <button data-m="cho">⬇ Stáhnout jako ChordPro (.cho)</button>
     <button data-m="dup">⧉ Duplikovat</button>
@@ -1907,6 +1983,7 @@ function moreMenu() {
     if (m === 'f-' || m === 'f+') { st.font = Math.max(11, Math.min(40, st.font + (m === 'f+' ? 2 : -2))); save(); renderView(true); return; }
     closeModal();
     if (m === 'edit') location.hash = 'e=' + song.id;
+    else if (m === 'lists') songListsModal(song);
     else if (m === 'chords') { st.chords = !st.chords; save(); renderView(true); }
     else if (m === 'notes') { st.notes = !st.notes; save(); renderView(true); }
     else if (m === 'bass') { st.bass = !st.bass; save(); renderView(true); }
@@ -3289,6 +3366,8 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); sideToggle();
 });
 $('#q').addEventListener('input', renderList);
+$('#lsel').addEventListener('change', e => { const v = e.target.value; if (v === '+') { renderList(); listModal(''); } else pickList(v.slice(1)); });
+$('#ledit').addEventListener('click', () => listModal(curList()));
 $('#list').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) location.hash = 's=' + b.dataset.id; });
 $('#bar').addEventListener('click', e => {
   const a = e.target.closest('[data-act]')?.dataset.act;
@@ -3296,7 +3375,7 @@ $('#bar').addEventListener('click', e => {
   else if (a === 'web') webModal();
   else if (a === 'side') sideToggle();
   else if (a === 'data') dataMenu();
-  else if (a === 'print') printDialog(null);
+  else if (a === 'print') { const l = curList(); printDialog(l ? db.songs.filter(s => songLists(s).includes(l)).map(s => s.id) : null); }
   else if (a === 'settings') settingsModal();
   else if (a === 'sync') syncModal();
 });

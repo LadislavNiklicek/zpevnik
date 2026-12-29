@@ -47,6 +47,13 @@ Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zp�
 
 Stránky stahuje malý prostředník na Cloudflare (`worker.js`, Worker „zpevnik“, bezplatný tarif). Po změně `worker.js` je potřeba kód nasadit znovu v Cloudflare (Workers & Pages → zpevnik → Edit code → Deploy).
 
+## Seznamy (např. na potlach)
+Pod hledáním je výběr seznamu: **Všechny písně**, tvoje seznamy a **＋ Nový seznam…**. Vybraný seznam ukáže jen svoje písně, hledá se pak jen v něm a volba se pamatuje.
+- **✎** vedle výběru: přidat nebo odebrat písně, přejmenovat, smazat seznam (písně ve zpěvníku zůstanou).
+- V písni **⋯ → ☰ Zařadit do seznamu…**. Píseň může být ve více seznamech.
+- **🖨 Tisk / PDF** má předvybrané písně z právě zobrazeného seznamu.
+- Zařazení je uložené v písni (`{x_list: Potlach; Dovolená}`), takže se synchronizuje a je i v záloze.
+
 ## Nezhasínání obrazovky
 Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne (iPad, iPhone i počítač). Boční tlačítko zařízení zamkne vždy a po přepnutí do jiné aplikace platí běžné nastavení. Vypíná se v **⚙ Nastavení**, kde je i vidět, jestli to právě funguje. V ikoně na ploše je potřeba iPadOS / iOS 18.4 nebo novější.
 
