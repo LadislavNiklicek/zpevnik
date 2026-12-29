@@ -206,7 +206,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stage .est .sn .sg .c{opacity:.72}
 #stage .nb{display:inline-block;vertical-align:top;white-space:nowrap;text-indent:0}
 #stage .sx{display:inline-block;vertical-align:top;text-indent:0;white-space:pre;margin-bottom:.12em}
-#stage .sx .c{display:block;color:var(--sch);font-weight:800;font-size:1.613em;line-height:.95;padding-right:.22em}
+#stage .sx .c{display:block;color:var(--sch);font-weight:800;font-size:1.351em;line-height:.95;padding-right:.22em}
 #stage .sx .v{display:flex;line-height:1.26}
 #stage .sx .hy::after{content:'';flex:1;border-bottom:.06em solid;opacity:.45;margin-bottom:.32em}
 #stage{--v0:#000;--v1:#0b55b8;--v2:#0b7a2f;--v3:#a34a00;--v4:#6d2fb5}
@@ -215,6 +215,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stage .vb0{background:var(--v0)}#stage .vb1{background:var(--v1)}#stage .vb2{background:var(--v2)}#stage .vb3{background:var(--v3)}#stage .vb4{background:var(--v4)}
 #stTop .seg{display:flex}#stTop .seg button{border-radius:0;margin-left:-1.5px;padding-left:9px;padding-right:9px}#stTop .seg button:first-child{border-radius:9px 0 0 9px}#stTop .seg button:last-child{border-radius:0 9px 9px 0}
 #stTop .seg .on{background:var(--sink);color:var(--sbg);border-color:var(--sink)}
+#stage .ag{opacity:.75;font-weight:600}
 #stage .as{white-space:nowrap;color:var(--sch);font-weight:700}
 #stage .md small{font-size:.62em;font-weight:700;vertical-align:.12em}
 #stage .sb.mod{border-left-color:var(--smd);box-shadow:inset 0 0 0 .09em var(--smd)}
@@ -233,8 +234,8 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 .sn{white-space:pre-wrap;line-height:1.06;padding-bottom:.16em;padding-left:.7em;text-indent:-.7em}
 .sn .sg,.sn .chip{text-indent:0}
 .sn .sg .c,.sn .ch{color:var(--sch);font-weight:800;font-size:1em;line-height:.98}
-.sn.tx{font-size:.62em;font-weight:500;line-height:1.2;padding-bottom:.42em}
-.sn.tx .sg .c{font-size:1.613em;padding-right:.22em}
+.sn.tx{font-size:.74em;font-weight:500;line-height:1.16;padding-bottom:.34em}
+.sn.tx .sg .c{font-size:1.351em;padding-right:.22em}
 .sn .cm{font-style:italic;opacity:.8;font-size:.8em}
 /* print preview */
 #printView{position:fixed;inset:0;z-index:50;overflow:auto;background:#6b6660}
@@ -2189,11 +2190,14 @@ function stFill(b, m) {
   let k = 0; return {...b, lines: b.lines.map(l => l.t === 'ly' && stHas(stText(l)) ? ly[k++] : l)};
 }
 // celá píseň: všechny části za sebou, jak se hrají; odkaz na refrén se vypíše celý
-function stWhole(d, tr) {
+function stWhole(d, tr, fold) {
+  const seen = new Set();
   return d.seq.map(q => {
     const g = q.g, own = q.b.ref == null && (q.b.tab || (q.b.lines && q.b.lines.length)), f = q.b.f;
     const bare = own && !q.b.tab && stPoor(f) && g.rep !== q.b && g.rep.f && g.rep.f.nc > 0;
     const fill = bare && !ST.ch ? stFill(q.b, g.rep) : null, src = !own || (ST.ch && bare) ? g.rep : fill || q.b;
+    const key = g.kind + '|' + (src.f && src.f.tx || '') + '|' + (src.f && src.f.ch || ''), again = g.kind === 'r' && seen.has(key); seen.add(key);
+    if (fold && again) return {kind: g.kind + (q.mod ? ' mod' : ''), lab: `<span class="chip">${esc(q.code)}</span> ${esc(g.title)} ${q.n > 1 ? q.n + '×' : ''} ${stMod(q.mod, tr)} <span class="ag">stejný</span>`, lines: []};
     const as = bare && !ST.ch && g.kind === 'v' ? `<span class="as">jako ${esc(d.codes.get(g.rep) || '')}</span>` : '';
     return {kind: g.kind + (q.mod ? ' mod' : '') + (fill ? ' est' : ''), lab: `<span class="chip">${esc(q.code)}</span> ${esc(g.title)} ${q.n > 1 ? q.n + '×' : ''} ${stMod(q.mod, tr)} ${as}`, lines: stLines(src, tr)};
   });
@@ -2265,10 +2269,10 @@ function stStackLine(m, rows, tr) {
   });
   return h;
 }
-function stageData(song) {
+function stageData(song, fold) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p);
   stCodes(d);
-  const blocks = ST.mode === 'all' ? stWhole(d, tr) : ST.mode === 'stack' ? stStack(d, tr) : d.groups.map(g => ({kind: g.kind + (g.mod ? ' mod' : ''), lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
+  const blocks = ST.mode === 'all' ? stWhole(d, tr, fold) : ST.mode === 'stack' ? stStack(d, tr) : d.groups.map(g => ({kind: g.kind + (g.mod ? ' mod' : ''), lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
   return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, rep: ST.mode === 'brief' ? stRepeat(d) : ST.mode === 'stack' ? stOrder(d) : ''};
 }
@@ -2325,7 +2329,7 @@ function stagePack(d, meas, f, w, h, maxCols, split) {
 }
 function stageFit() {
   if (!ST.on) return;
-  const d = stageData(ST.song), body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
+  let d = stageData(ST.song); const body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
   $('#stage').classList.toggle('dark', S().theme === 'dark' || (S().theme !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches));
   $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small>${d.rep ? `<div class="rp"${d.rep.length > (ST.mode === 'stack' ? 12 : 28) ? ' style="font-size:17px;white-space:normal"' : ''}>${ST.mode === 'brief' ? '↻ ' : ''}${esc(d.rep)}</div>` : ''}</div>
     <span id="stPg"></span>
@@ -2333,6 +2337,9 @@ function stageFit() {
     <span class="seg">${[['all', 'Celá'], ['stack', 'Pod sebou'], ['brief', 'Zkráceně']].map(([k, t]) => `<button data-st="m-${k}"${ST.mode === k ? ' class="on"' : ''}>${t}</button>`).join('')}</span>
     <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
     <button data-st="x" title="Zavřít (Esc)">✕</button>`;
+  let meas, folded = false;
+  const prep = fold => {
+  if (fold !== null) { d = stageData(ST.song, fold); folded = fold; }
   body.innerHTML = `<div id="stMeas">${d.blocks.map(b => stBlock(b, 0, b.lines.length)).join('')}</div>`;
   // akord smí přesahovat nad následující text, když je do dalšího akordu dost místa (jinak by dělal mezery v textu)
   $$('#stMeas .sn').forEach(sn => {
@@ -2344,7 +2351,10 @@ function stageFit() {
     });
   });
   d.blocks.forEach((b, i) => { b.lines = [...$('#stMeas').children[i].querySelectorAll('.sn')].map(x => x.innerHTML); });
-  const meas = $('#stMeas'), W = body.clientWidth, MIN = small ? 15 : 26, FLOOR = small ? 14 : 21;
+  meas = $('#stMeas');
+  };
+  prep(null);
+  const W = body.clientWidth, GOOD = small ? 14 : 24, LOW = small ? 11 : 17, HARD = small ? 12 : 14;
   const search = pages => {
     let best = null;
     for (const split of [false, true]) for (let c = 1; c <= 4; c++) {
@@ -2358,12 +2368,21 @@ function stageFit() {
     }
     return best;
   };
-  // nejdřív bez lámání řádků; když by písmo vyšlo moc malé, řádky se zalomí
-  let pages, r;
-  for (const nw of [true, false]) {
-  body.classList.toggle('nw', nw); pages = 1; r = search(pages);
-  while (pages < (ST.mode === 'brief' ? 4 : 8) && (!r || r.f < MIN)) { const x = search(pages + 1); if (r && x && x.f < r.f * 1.1) break; r = x; pages++; }
-  if (r && r.f >= FLOOR) break;
+  // vždy jedna strana: 1. celé řádky, 2. opakovaný refrén jen štítkem, 3. zalomené řádky; víc stran jen u extrémně dlouhých
+  let r; const nw = on => body.classList.toggle('nw', on), F = x => x ? x.f : 0;
+  nw(true); r = search(1);
+  if (F(r) < GOOD && ST.mode === 'all') {
+    const a = r; prep(true); r = search(1);
+    if (F(r) < F(a) * 1.08) { prep(false); r = a; }
+  }
+  if (F(r) < LOW) {
+    nw(false); const x = search(1);
+    if (F(x) > F(r) * 1.2) r = x; else nw(true);
+  }
+  if (F(r) < HARD) {
+    if (folded) prep(false);
+    nw(false); let pages = 1; r = null;
+    while (pages < 8 && F(r) < GOOD) r = search(++pages);
   }
   if (!r) { body.innerHTML = '<p>Píseň se nepodařilo rozvrhnout.</p>'; return; }
   // na jedné straně sloupce výškově vyrovná (bez dalšího dělení částí)

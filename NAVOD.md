@@ -66,7 +66,7 @@ Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže pís
 - **Jen akordy** schová text a akordy ještě zvětší.
 - Drobné odchylky mezi slokami se ve zkrácené verzi nezobrazují; sloka s jiným basovým tónem se vypíše zvlášť (S2).
 - Řádky písně se nelámou, písmo se jim přizpůsobí. Zalomí se jen tehdy, když by bylo nečitelně malé.
-- Dlouhá píseň se rozdělí na víc stran (nahoře je třeba 1/2), listuje se klepnutím.
+- Na iPadu je píseň **na jedné straně** (na telefonu mohou mít dlouhé písně dvě). Když je to těsné, opakovaný refrén se vypíše jen poprvé a dál je jen jeho štítek (**R Refrén stejný**). Na víc stran se rozdělí jen extrémně dlouhá píseň (nahoře je třeba 1/3), listuje se klepnutím.
 
 ## Formát písní (ChordPro)
 ```
