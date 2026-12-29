@@ -190,9 +190,6 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stTop .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #stTop .tt small{font-size:.88em;opacity:.75;margin-left:.6em}
 #stTop button{background:transparent;color:inherit;border:1.5px solid currentColor;min-height:40px;min-width:44px;font-weight:700}
-#stRoad{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:.12em .3em;line-height:1.15;font-weight:800;padding:.05em 0 .15em}
-#stRoad:empty{display:none}
-#stRoad i{font-style:normal;opacity:.55;font-weight:600}
 #stTop .trg{display:flex;align-items:center;gap:4px;margin-right:6px}
 #stTop .trg button{font-size:28px;line-height:1;min-width:56px;min-height:46px;padding:0;background:var(--sch);border-color:var(--sch);color:var(--sbg);font-weight:800}
 #stTop .ky{min-width:62px;text-align:center;line-height:1;color:var(--sch)}
@@ -296,7 +293,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
   </aside>
   <main id="main"></main>
 </div>
-<div id="stage" hidden><div id="stTop"></div><div id="stRoad"></div><div id="stBody"></div></div>
+<div id="stage" hidden><div id="stTop"></div><div id="stBody"></div></div>
 <div id="modal" hidden></div>
 <div id="printView" hidden></div>
 <div id="scrollCtl" hidden><button data-sc="-">−</button><span id="scSpeed"></span><button data-sc="+">+</button><button data-sc="stop">■</button></div>
@@ -1999,7 +1996,6 @@ function stageParts(p) {
     if (!q.g) { const bef = seq.slice(0, i).filter(x => x.g && x.b.lines && x.g.kind === kind); q.g = (bef[bef.length - 1] || defs[0] || {}).g; }
     if (!q.g) { q.g = groups.find(g => g.kind === kind && g.miss) || {kind, name: '', miss: true, rep: {lines: [], f: {}}}; if (!groups.includes(q.g)) groups.push(q.g); }
   });
-  seq.forEach(q => { q.g.count = (q.g.count || 0) + q.n; });
   // změna tóniny uvnitř písně: porovnává základní tóny částí; paralelní tóniny (Ami/C) samy o sobě změna nejsou
   const parts = seq.filter(q => q.g.rep.f && q.g.rep.f.ch && q.g.rep.f.ch.length > 1).map(q => q.g);
   for (const g of groups) if (g.rep.f && g.rep.f.ch) g.key = stKey(g.rep.f.ch);
@@ -2051,30 +2047,13 @@ function stLines(b, tr) {
   }
   return out.map(x => typeof x === 'string' ? x : x.h + (x.k > 1 ? ` ${x.k}×` : '') + '</span>');
 }
-// pořadí: stejné za sebou sloučí (R 2×) a opakované dvojice/trojice dá do závorky
+// značka změny tóniny u části
 const stMod = (m, tr) => !m ? '' : `<span class="md">${m.n ? (m.n > 0 ? '▲ +' : '▼ −') + Math.abs(m.n) : '→ ' + esc(noteName(m.r + tr))}</span>`;
-function stRoadHTML(seq, tr) {
-  const it = [];
-  for (const q of seq) {
-    const k = q.g.code, l = it[it.length - 1], md = stMod(q.mod, tr);
-    if (l && l.k === k && !md) l.n += q.n; else it.push({k, kind: q.g.kind, n: q.n, md});
-  }
-  const key = x => x.k + '#' + x.n + x.md, one = x => `${x.md ? x.md + ' ' : ''}<span class="chip k-${x.kind}">${esc(x.k)}${x.n > 1 ? ' ' + x.n + '×' : ''}</span>`;
-  const out = [];
-  for (let i = 0; i < it.length;) {
-    let best = null, pre = '';
-    if (it[i].md) { pre = it[i].md + ' '; it[i].md = ''; } // změna tóniny stojí před závorkou
-    for (let p = 2; p <= 4; p++) { let r = 1; while (i + (r + 1) * p <= it.length && it.slice(i, i + p).every((x, j) => key(x) === key(it[i + r * p + j]))) r++; if (r > 1 && (!best || r * p > best.r * best.p)) best = {p, r}; }
-    if (best) { out.push(pre + `<span style="white-space:nowrap">( ${it.slice(i, i + best.p).map(one).join(' ')} ) ${best.r}×</span>`); i += best.p * best.r; }
-    else out.push(pre + one(it[i++]));
-  }
-  return out.join('<i>›</i>');
-}
 function stageData(song) {
-  const p = P(song), tr = song.transpose || 0, d = stageParts(p), n = x => x > 1 ? ` ${x}×` : '';
-  const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)}${n(g.count)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
+  const p = P(song), tr = song.transpose || 0, d = stageParts(p);
+  const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
-  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, road: d.seq.length !== d.groups.length || d.seq.some(q => q.mod) ? stRoadHTML(d.seq, tr) : ''};
+  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks};
 }
 const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<div class="sl">${b.lab}</div>` : ''}${b.lines.slice(from, to).map(l => `<div class="sn${/^<span class="c[hm]"/.test(l) ? '' : ' tx'}">${l}</div>`).join('')}</div>`;
 // rozdělí části do sloupců šířky w a výšky h; vrátí sloupce nebo null, když se nevejdou
@@ -2103,9 +2082,8 @@ function stagePack(d, meas, f, w, h, maxCols, split) {
 }
 function stageFit() {
   if (!ST.on) return;
-  const d = stageData(ST.song), road = $('#stRoad'), body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
+  const d = stageData(ST.song), body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
   $('#stage').classList.toggle('dark', S().theme === 'dark' || (S().theme !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches));
-  road.innerHTML = d.road;
   body.innerHTML = `<div id="stMeas">${d.blocks.map(b => stBlock(b, 0, b.lines.length)).join('')}</div>`;
   // akord smí přesahovat nad následující text, když je do dalšího akordu dost místa (jinak by dělal mezery v textu)
   $$('#stMeas .sn').forEach(sn => {
@@ -2123,8 +2101,8 @@ function stageFit() {
     for (const split of [false, true]) for (let c = 1; c <= 4; c++) {
       let lo = 7, hi = 150, res = null;
       while (hi - lo > .5) {
-        const f = (lo + hi) / 2; road.style.fontSize = Math.max(small ? 13 : 18, Math.min(44, f * .85)) + 'px';
-        const g = f * .5, r = stagePack(d, meas, f, (W - g * (c - 1)) / c, body.clientHeight, c * pages, split);
+        const f = (lo + hi) / 2;
+        const g = f * .5, r = stagePack(d, meas, f, (W - g * (c - 1)) / c, body.clientHeight - f * .14, c * pages, split);
         if (r) { lo = f; res = {f, c, w: (W - g * (c - 1)) / c, g, cols: r, split}; } else hi = f;
       }
       if (res && (!best || res.f > best.f * (split && !best.split ? 1.12 : 1.03))) best = res;
@@ -2134,7 +2112,6 @@ function stageFit() {
   let pages = 1, r = search(pages);
   while (pages < 4 && (!r || r.f < MIN)) { const x = search(pages + 1); if (r && x && x.f < r.f * 1.1) break; r = x; pages++; }
   if (!r) { body.innerHTML = '<p>Píseň se nepodařilo rozvrhnout.</p>'; return; }
-  road.style.fontSize = Math.max(small ? 13 : 18, Math.min(44, r.f * .85)) + 'px';
   ST.n = Math.max(1, Math.ceil(r.cols.length / r.c)); ST.page = Math.min(ST.page, ST.n - 1); ST.f = r.f; ST.c = r.c;
   let h = '';
   for (let i = 0; i < ST.n; i++) h += `<div class="cols" style="font-size:${r.f}px;gap:${r.g}px">${r.cols.slice(i * r.c, (i + 1) * r.c).map(col => `<div class="col" style="width:${r.w}px">${col.map(([b, a, z]) => stBlock(d.blocks[b], a, z)).join('')}</div>`).join('')}</div>`;

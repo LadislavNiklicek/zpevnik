@@ -52,7 +52,7 @@ Dokud je zpěvník otevřený a vidět, obrazovka sama nezhasne ani se nezamkne 
 
 ## Velké zobrazení (na pódium)
 Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže píseň přes celou obrazovku co největším písmem, bez tabů, diagramů a poznámek.
-- Každá část je tam jednou, nahoře je pořadí: S = sloka, R = refrén, „(S R) 3×“ = sloka a refrén třikrát.
+- Každá část je tam jednou: S = sloka, R = refrén. Když mají sloky různé akordy, jsou tam S1, S2… Kolikrát a v jakém pořadí se hrají, zobrazení neuvádí.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.
 - Změna tóniny uprostřed písně: **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
