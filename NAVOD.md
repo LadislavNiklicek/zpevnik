@@ -57,7 +57,7 @@ Tlačítko **⛶ VELKÉ** nad písní (na počítači i klávesa V) ukáže pís
 - Když je sloka a refrén popletený, píseň nemá části označené a zpěvník je odhaduje. Oprava: **Upravit**, klepni do odstavce a pak nahoře na **Sloka** nebo **Refrén**.
 - **−/+** transponuje, mezi nimi je aktuální tónina.
 - Akordy jsou velké, text pod nimi drobnější – ukazuje, kde se akord mění.
-- Změna tóniny uprostřed písně: **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
+- Změna tóniny uprostřed písně je **růžově** (štítek i rámeček části): **▲ +1** = od téhle části o půltón výš, **▼ −1** = níž, **→ G** = přechod do G. Akordy jsou už vypsané v nové tónině.
 - **Jen akordy** schová text a akordy ještě zvětší.
 - Drobné odchylky mezi slokami se nezobrazují; sloka s jiným basovým tónem se vypíše zvlášť (S2).
 - Dlouhá píseň se rozdělí na dvě strany, listuje se klepnutím.

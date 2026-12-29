@@ -182,10 +182,10 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 .song.wprev:empty{display:none}
 /* velké zobrazení (na pódium) */
 .bigbtn{font-size:17px;font-weight:800;min-height:44px;padding:8px 16px}
-#stage{--sbg:#fff;--sink:#000;--sch:#c00000;--sv:#0b4fa8;--sr:#b3261e;--sb:#1b6e2d;--so:#6a4a9c;--srb:#fdeeea;position:fixed;inset:0;z-index:40;background:var(--sbg);color:var(--sink);display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+#stage{--smd:#c4008f;--smi:#fff;--sbg:#fff;--sink:#000;--sch:#c00000;--sv:#0b4fa8;--sr:#b3261e;--sb:#1b6e2d;--so:#6a4a9c;--srb:#fdeeea;position:fixed;inset:0;z-index:40;background:var(--sbg);color:var(--sink);display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;
   padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
   font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:600}
-#stage.dark{--sbg:#000;--sink:#fff;--sch:#ffd21f;--sv:#8cc4ff;--sr:#ff9d8a;--sb:#8fe09a;--so:#d3b5ff;--srb:#2a1512}
+#stage.dark{--smd:#ff5ad9;--smi:#000;--sbg:#000;--sink:#fff;--sch:#ffd21f;--sv:#8cc4ff;--sr:#ff9d8a;--sb:#8fe09a;--so:#d3b5ff;--srb:#2a1512}
 #stage[hidden]{display:none}
 #stTop{display:flex;align-items:center;gap:8px;flex:none;font-size:18px;min-height:42px}
 #stTop .tt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -201,7 +201,9 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stTop .ky small{display:block;font-size:12px;color:var(--sink)}
 @media (max-width:500px){#stTop{gap:5px}#stTop .trg{margin:0}#stTop .trg button{min-width:42px}#stTop .ky{min-width:50px}#stTop button{padding:4px 7px}}
 #stPg{font-weight:800}
-#stage .md{border:.09em solid var(--sch);color:var(--sch);border-radius:.22em;padding:0 .25em;white-space:nowrap;font-weight:800}
+#stage .md{background:var(--smd);color:var(--smi);border-radius:.22em;padding:0 .3em;white-space:nowrap;font-weight:800}
+#stage .md small{font-size:.62em;font-weight:700;vertical-align:.12em}
+#stage .sb.mod{border-left-color:var(--smd);box-shadow:inset 0 0 0 .09em var(--smd)}
 .k-v{--k:var(--sv)}.k-r{--k:var(--sr)}.k-b{--k:var(--sb)}.k-o{--k:var(--so)}
 .chip{background:var(--k);color:var(--sbg);border-radius:.22em;padding:0 .3em;white-space:nowrap}
 #stBody{flex:1;min-height:0;position:relative;overflow:hidden}
@@ -2064,10 +2066,10 @@ function stLines(b, tr) {
   return out.map(x => typeof x === 'string' ? x : x.h + (x.k > 1 ? ` ${x.k}×` : '') + '</span>');
 }
 // značka změny tóniny u části
-const stMod = (m, tr) => !m ? '' : `<span class="md">${m.n ? (m.n > 0 ? '▲ +' : '▼ −') + Math.abs(m.n) : '→ ' + esc(noteName(m.r + tr))}</span>`;
+const stMod = (m, tr) => !m ? '' : `<span class="md"><small>tónina</small> ${m.n ? (m.n > 0 ? '▲ +' : '▼ −') + Math.abs(m.n) : '→ ' + esc(noteName(m.r + tr))}</span>`;
 function stageData(song) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p);
-  const blocks = d.groups.map(g => ({kind: g.kind, lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
+  const blocks = d.groups.map(g => ({kind: g.kind + (g.mod ? ' mod' : ''), lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
   return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, rep: stRepeat(d)};
 }
