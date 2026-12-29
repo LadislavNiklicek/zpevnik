@@ -201,13 +201,13 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stTop .ky small{display:block;font-size:12px;color:var(--sink)}
 @media (max-width:500px){#stTop{gap:5px}#stTop .trg{margin:0}#stTop .trg button{min-width:42px}#stTop .ky{min-width:50px}#stTop button{padding:4px 5px;font-size:14px;min-width:38px}}
 #stPg{font-weight:800;font-size:24px;min-width:42px;text-align:right}
-@media(max-width:600px){#stPg{font-size:inherit;line-height:1;min-width:0}}
+@media(max-width:600px){#stPg{font-size:inherit;line-height:1;min-width:30px}}
 #stage .md{background:var(--smd);color:var(--smi);border-radius:.22em;padding:0 .3em;white-space:nowrap;font-weight:800}
 #stage .est .sn .sg .c{opacity:.72}
 #stage .nb{display:inline-block;vertical-align:top;white-space:nowrap;text-indent:0}
 #stage .sx{display:inline-block;vertical-align:top;text-indent:0;white-space:pre;margin-bottom:.12em}
 #stage .sx .c{display:block;color:var(--sch);font-weight:800;font-size:1.613em;line-height:.95;padding-right:.22em}
-#stage .sx .v{display:flex;line-height:1.1}
+#stage .sx .v{display:flex;line-height:1.26}
 #stage .sx .hy::after{content:'';flex:1;border-bottom:.06em solid;opacity:.45;margin-bottom:.32em}
 #stage{--v0:#000;--v1:#0b55b8;--v2:#0b7a2f;--v3:#a34a00;--v4:#6d2fb5}
 #stage.dark{--v0:#fff;--v1:#74c0ff;--v2:#8fe88f;--v3:#ffb070;--v4:#c9b0ff}
@@ -224,15 +224,16 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stBody .cols{display:flex;height:100%}
 #stBody .col{flex:none;min-width:0}
 #stMeas{position:absolute;left:0;top:0;visibility:hidden}
-.sb{display:flow-root;border-left:.12em solid var(--k);padding-left:.22em;margin-bottom:.3em}
+.sb{display:flow-root;border-left:.12em solid var(--k);padding:.1em .3em .12em .4em;margin-bottom:.6em}
+#stBody.nw .sn{white-space:pre}
 .sb.k-r{background:var(--srb)}
 .sb .sl{font-size:.62em;font-weight:800;color:var(--k);line-height:1.45}
 .sb .sl .chip{display:inline-block;line-height:1.2}
 .sn .sg.ov .c{width:0;padding:0;overflow:visible}
-.sn{white-space:pre-wrap;line-height:1.06;padding-left:.7em;text-indent:-.7em}
+.sn{white-space:pre-wrap;line-height:1.06;padding-bottom:.16em;padding-left:.7em;text-indent:-.7em}
 .sn .sg,.sn .chip{text-indent:0}
 .sn .sg .c,.sn .ch{color:var(--sch);font-weight:800;font-size:1em;line-height:.98}
-.sn.tx{font-size:.62em;font-weight:500;line-height:1.12}
+.sn.tx{font-size:.62em;font-weight:500;line-height:1.2;padding-bottom:.42em}
 .sn.tx .sg .c{font-size:1.613em;padding-right:.22em}
 .sn .cm{font-style:italic;opacity:.8;font-size:.8em}
 /* print preview */
@@ -2302,7 +2303,7 @@ const stBlock = (b, from, to) => `<div class="sb k-${b.kind}">${from === 0 ? `<d
 function stagePack(d, meas, f, w, h, maxCols, split) {
   meas.style.width = w + 'px'; meas.style.fontSize = f + 'px';
   if (meas.scrollWidth > Math.ceil(w)) return null;
-  const cols = [[]], gap = f * .3, hh = e => e.getBoundingClientRect().height; let y = 0;
+  const cols = [[]], gap = f * .6, hh = e => e.getBoundingClientRect().height; let y = 0;
   for (let i = 0; i < d.blocks.length; i++) {
     const el = meas.children[i], H = hh(el), N = d.blocks[i].lines.length;
     if (y + H <= h) { cols[cols.length - 1].push([i, 0, N]); y += H + gap; continue; }
@@ -2310,10 +2311,10 @@ function stagePack(d, meas, f, w, h, maxCols, split) {
     else {
       const ks = [...el.children], u = ks.slice(1).map((k, j) => j ? hh(k) : hh(k) + hh(ks[0]));
       if (!u.length) { cols.push([[i, 0, 0]]); y = H + gap; continue; }
-      let a = 0;
+      const pad = f * .24; let a = 0; y += pad; // okraje každého kusu
       for (let j = 0; j < u.length; j++) {
-        if (u[j] > h) return null;
-        if (y + u[j] > h) { if (j > a) cols[cols.length - 1].push([i, a, j]); cols.push([]); y = 0; a = j; }
+        if (u[j] + pad > h) return null;
+        if (y + u[j] > h) { if (j > a) cols[cols.length - 1].push([i, a, j]); cols.push([]); y = pad; a = j; }
         y += u[j];
       }
       cols[cols.length - 1].push([i, a, N]); y += gap;
@@ -2343,23 +2344,33 @@ function stageFit() {
     });
   });
   d.blocks.forEach((b, i) => { b.lines = [...$('#stMeas').children[i].querySelectorAll('.sn')].map(x => x.innerHTML); });
-  const meas = $('#stMeas'), W = body.clientWidth, MIN = small ? 15 : 30;
+  const meas = $('#stMeas'), W = body.clientWidth, MIN = small ? 15 : 26, FLOOR = small ? 14 : 21;
   const search = pages => {
     let best = null;
     for (const split of [false, true]) for (let c = 1; c <= 4; c++) {
-      let lo = 7, hi = 150, res = null;
+      let lo = 7, hi = ST.mode === 'brief' || ST.ch ? 150 : 60, res = null;
       while (hi - lo > .5) {
         const f = (lo + hi) / 2;
-        const g = f * .5, r = stagePack(d, meas, f, (W - g * (c - 1)) / c, body.clientHeight - f * .16, c * pages, split);
+        const g = f * .8, r = stagePack(d, meas, f, (W - g * (c - 1)) / c, body.clientHeight - f * .16, c * pages, split);
         if (r) { lo = f; res = {f, c, w: (W - g * (c - 1)) / c, g, cols: r, split}; } else hi = f;
       }
-      if (res && (!best || res.f > best.f * (split && !best.split ? 1.12 : 1.03))) best = res;
+      if (res && (!best || res.f > best.f * (split && !best.split ? 1.2 : 1.03))) best = res;
     }
     return best;
   };
-  let pages = 1, r = search(pages);
+  // nejdřív bez lámání řádků; když by písmo vyšlo moc malé, řádky se zalomí
+  let pages, r;
+  for (const nw of [true, false]) {
+  body.classList.toggle('nw', nw); pages = 1; r = search(pages);
   while (pages < (ST.mode === 'brief' ? 4 : 8) && (!r || r.f < MIN)) { const x = search(pages + 1); if (r && x && x.f < r.f * 1.1) break; r = x; pages++; }
+  if (r && r.f >= FLOOR) break;
+  }
   if (!r) { body.innerHTML = '<p>Píseň se nepodařilo rozvrhnout.</p>'; return; }
+  // na jedné straně sloupce výškově vyrovná (bez dalšího dělení částí)
+  if (!r.split && r.cols.length > 1 && r.cols.length <= r.c) {
+    let lo = 0, hi = body.clientHeight - r.f * .16;
+    for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2, x = stagePack(d, meas, r.f, r.w, m, r.cols.length, false); if (x) { hi = m; r.cols = x; } else lo = m; }
+  }
   ST.n = Math.max(1, Math.ceil(r.cols.length / r.c)); ST.page = Math.min(ST.page, ST.n - 1); ST.f = r.f; ST.c = r.c;
   let h = '';
   for (let i = 0; i < ST.n; i++) h += `<div class="cols" style="font-size:${r.f}px;gap:${r.g}px">${r.cols.slice(i * r.c, (i + 1) * r.c).map(col => `<div class="col" style="width:${r.w}px">${col.map(([b, a, z]) => stBlock(d.blocks[b], a, z)).join('')}</div>`).join('')}</div>`;
