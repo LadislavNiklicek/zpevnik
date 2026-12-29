@@ -216,6 +216,14 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stage .vb0{background:var(--v0)}#stage .vb1{background:var(--v1)}#stage .vb2{background:var(--v2)}#stage .vb3{background:var(--v3)}#stage .vb4{background:var(--v4)}
 #stTop .seg{display:flex}#stTop .seg button{border-radius:0;margin-left:-1.5px;padding-left:9px;padding-right:9px}#stTop .seg button:first-child{border-radius:9px 0 0 9px}#stTop .seg button:last-child{border-radius:0 9px 9px 0}
 #stTop .seg .on{background:var(--sink);color:var(--sbg);border-color:var(--sink)}
+#stMeas.mx{width:max-content}#stMeas.mx .sb{width:max-content}
+#stBody .fg{position:relative}
+#stBody .fg .sb{border:.09em solid var(--k);border-left-width:.12em;border-radius:.3em}
+#stMeas.mx .sb{border:.09em solid var(--k);border-left-width:.12em}
+.fe{margin-left:.6em;white-space:nowrap;color:var(--sink)}
+.fsv{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.fsv path{fill:none;stroke-linejoin:round}.fsv .fa{stroke:var(--k)}.fsv .fb{stroke:var(--sbg);stroke-width:.55em}
+.fsv polygon,.fsv rect{fill:var(--k)}.fsv text{fill:var(--sbg);font-weight:800;text-anchor:middle}
 #stBody.fw .sb .sl{font-size:.8em;line-height:1.3}
 #stBody .sn.fl{white-space:normal;font-size:1.05em;font-weight:800;line-height:1.3;padding:.1em 0 .1em;text-indent:0;color:var(--sink)}
 .fi{display:inline-block;white-space:nowrap;margin-right:.9em}
@@ -2208,6 +2216,32 @@ function stWhole(d, tr, fold) {
     return {kind: g.kind + (q.mod ? ' mod' : '') + (fill ? ' est' : ''), lab: `<span class="chip">${esc(q.code)}</span> ${esc(g.title)} ${q.n > 1 ? q.n + '×' : ''} ${stMod(q.mod, tr)} ${as}`, lines: stLines(src, tr)};
   });
 }
+const stNear = (a, b) => { const x = a.split(' '), y = b.split(' '); return stEdit(x, y) / Math.max(x.length, y.length) <= .15; };
+// Šipky kreslené: rámečky (sloky pod sebou v jednom) a přechody mezi nimi
+function stGraph(d, tr) {
+  stCodes(d);
+  const bl = stStack(d, tr, true), at = new Map(), steps = [], vi = [];
+  bl.forEach(b => b.its.forEach(x => x.qs.forEach(q => at.set(q, {b, x}))));
+  d.seq.forEach(q => { const {b, x} = at.get(q) || {}; if (!b) return; if (b.g.kind === 'v' && !vi.includes(x)) vi.push(x);
+    const l = steps[steps.length - 1]; if (l && l.b === b) { l.n += q.n; l.xs.push(x); } else steps.push({b, n: q.n, xs: [x]}); });
+  const nodes = [...new Set(steps.map(t => t.b))];
+  vi.forEach((x, i) => { x.code = 'S' + (vi.length > 1 ? i + 1 : ''); });
+  d.seq.forEach(q => { const a = at.get(q); if (a) q.code = a.b.g.kind === 'v' ? a.x.code : q.g.code; });
+  const rng = a => { const o = []; for (let i = 0; i < a.length; i++) { let j = i; while (a[j + 1] === a[j] + 1) j++; if (j - i > 1) { o.push([a[i], a[j]]); i = j; } else o.push([a[i]]); } return o; };
+  const edges = [];
+  for (const b of nodes) {
+    const my = steps.map((t, i) => ({t, i})).filter(x => x.t.b === b), v = b.g.kind === 'v', by = new Map();
+    my.forEach(({t, i}, k) => { const to = steps[i + 1] ? steps[i + 1].b : null; if (!by.has(to)) by.set(to, []); by.get(to).push(v ? vi.indexOf(t.xs[t.xs.length - 1]) + 1 : k + 1); });
+    const need = by.size > 1 || (v && my.some(x => x.t.xs.length > 1) && my.length > 1);
+    const name = l => 'po ' + rng([...new Set(l)]).map(r => v ? r.map(n => 'S' + n).join('–') : r.map(n => n + '.').join('–')).join(', ');
+    let end = '';
+    by.forEach((l, to) => { const t = need ? name(l) : ''; if (to) edges.push({a: nodes.indexOf(b), b: nodes.indexOf(to), t, k: to.g.kind}); else end = `<span class="fe">${t} ■ konec</span>`; });
+    const n = v ? '' : stRuns(steps.map(t => ({g: t.b, n: t.n})), b), ps = x => rng(my.map((y, k) => y.t.xs.includes(x) ? k + 1 : 0).filter(Boolean)).map(r => r.map(k => k + '.').join('–')).join(', ');
+    const all = !v && steps.every(t => t.b === b) && steps[0].n > 1 ? steps[0].n + '×' : '', chips = b.its.length > 1 ? b.its.map((x, i) => `<span class="chip vb${i}">${v ? x.code : ps(x)}</span>`).join(' ') : '';
+    b.lab = `${v && chips ? chips : `<span class="chip">${esc(v ? b.its[0].code : b.g.code)}</span>`} ${esc(b.g.title)} ${n || all} ${v || ST.ch ? '' : chips} ${stMod(b.m, tr)} ${end}`;
+  }
+  return {blocks: nodes, edges, rep: stOrder(d)};
+}
 // Šipky: každá část jednou s celým textem, pod ní kam se jde dál
 function stFlow(d, tr) {
   const nodes = [], steps = [];
@@ -2257,20 +2291,21 @@ function stOrder(d) {
   return out.join(' · ');
 }
 // Pod sebou: akordy jednou, pod nimi texty všech slok se stejnými akordy, každý svou barvou
-function stStack(d, tr) {
+function stStack(d, tr, near) {
   const dd = f => (f && f.ch || []).filter((x, i, a) => x !== a[i - 1]).join(), cl = [], tx = b => b.f ? b.f.tx : '';
   const tail = (g, b) => cl.find(c => c.g === g && c.key === dd(b.f));
   for (const q of d.seq) {
     const g = q.g, own = q.b.ref == null && !q.b.tab && q.b.lines && q.b.lines.length && g.kind !== 'o', b = own ? q.b : g.rep, poor = own && stPoor(b.f) && g.rep.f && g.rep.f.nc > 0, m = poor ? g.rep : b;
     let c = own || g.kind !== 'o' ? tail(g, m) : cl.find(c => c.g === g);
     if (!c) cl.push(c = {g, key: dd(m.f), rep: m, it: [], mod: q.mod}); else if (q.mod && !c.mod) c.mod = q.mod;
-    if (g.kind === 'o') { if (!c.it.length) c.it.push({b, codes: [q.code]}); continue; }
-    const same = c.it.find(x => x.b === b || tx(x.b) === tx(b));
-    if (!same) c.it.push({b, codes: [q.code]}); else if (!same.codes.includes(q.code)) same.codes.push(q.code);
+    if (g.kind === 'o') { if (!c.it.length) c.it.push({b, codes: [q.code], qs: []}); c.it[0].qs.push(q); continue; }
+    const same = c.it.find(x => x.b === b || tx(x.b) === tx(b) || (near && g.kind === 'r' && stNear(tx(x.b), tx(b))));
+    if (same) same.qs.push(q);
+    if (!same) c.it.push({b, codes: [q.code], qs: [q]}); else if (!same.codes.includes(q.code)) same.codes.push(q.code);
   }
   const out = [];
   for (const c of cl) {
-    const g = c.g, one = (x, m) => { const fill = stPoor(x.b.f) && x.b !== c.rep && !ST.ch ? stFill(x.b, c.rep) : null; out.push({kind: g.kind + (m ? ' mod' : '') + (fill ? ' est' : ''), lab: `<span class="chip">${esc(x.codes.join(' '))}</span> ${esc(g.title)} ${stMod(m, tr)}`, lines: stLines(fill || x.b, tr)}); };
+    const g = c.g, one = (x, m) => { const fill = stPoor(x.b.f) && x.b !== c.rep && !ST.ch ? stFill(x.b, c.rep) : null; out.push({kind: g.kind + (m ? ' mod' : '') + (fill ? ' est' : ''), lab: `<span class="chip">${esc(x.codes.join(' '))}</span> ${esc(g.title)} ${stMod(m, tr)}`, lines: stLines(fill || x.b, tr), g, m, its: [x]}); };
     const ok = [], rest = [], R = stTx(c.rep).map(stCuts);
     c.it.forEach(x => { const r = g.kind !== 'o' && R.length && R.some(r => r.c.length) ? stRows(x.b, c.rep) : null; if (r) ok.push({...x, r: r.map(y => ({t: y.t, c: y.c.length === y.m.c.length ? y.c : stMap(y.m, y.t)}))}); else rest.push(x); });
     if (ok.length < 2) { c.it.forEach((x, i) => one(x, i ? null : c.mod)); continue; }
@@ -2284,7 +2319,7 @@ function stStack(d, tr) {
         if (l.t !== 'ly' || !stHas(stText(l))) { lines.push(...stLines({lines: [l]}, tr)); continue; }
         lines.push(stStackLine(R[k], it.map(x => x.r[k]), tr)); k++;
       }
-      out.push({kind: g.kind + (c.mod && !p ? ' mod' : ''), lab, lines});
+      out.push({kind: g.kind + (c.mod && !p ? ' mod' : ''), lab, lines, g, m: p ? null : c.mod, its: it});
     }
     rest.forEach(x => one(x, null));
   }
@@ -2314,8 +2349,9 @@ function stageData(song, fold) {
   const p = P(song), tr = song.transpose || 0, d = stageParts(p);
   stCodes(d);
   const blocks = ST.mode === 'all' ? stWhole(d, tr, fold) : ST.mode === 'stack' ? stStack(d, tr) : ST.mode === 'flow' ? stFlow(d, tr) : d.groups.map(g => ({kind: g.kind + (g.mod ? ' mod' : ''), lab: `<span class="chip">${esc(g.code)}</span> ${esc(g.title)} ${stRuns(d.seq, g)} ${stMod(g.mod, tr)}`, lines: stLines(g.rep, tr)}));
+  const rep0 = ST.mode === 'flow' ? stOrder(d) : '', graph = ST.mode === 'flow' ? stGraph(d, tr) : null;
   const m = p.meta.capo && p.meta.capo !== '0' ? ['capo ' + p.meta.capo] : d.info;
-  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, rep: ST.mode === 'brief' ? stRepeat(d) : ST.mode === 'stack' || ST.mode === 'flow' ? stOrder(d) : ''};
+  return {title: p.title || 'Bez názvu', sub: m.join(' · '), tr, key: transposeChord(p.meta.key || (uniqueChords(p, 0)[0] || ''), tr), blocks, rep: ST.mode === 'brief' ? stRepeat(d) : ST.mode === 'stack' ? stOrder(d) : rep0, graph};
 }
 // kolikrát se část hraje za sebou, než přijde jiná: „2×“, „poprvé 2×“, „naposled 2×“; nejasné případy nic
 function stRuns(seq, g) {
@@ -2368,16 +2404,85 @@ function stagePack(d, meas, f, w, h, maxCols, split) {
   }
   return cols.length > maxCols ? null : cols;
 }
+// rozvržení rámečků do jednoho či dvou sloupců s uličkou pro šipky; vše v násobcích písma
+function stFlowPlan(G, sz, W, H, max) {
+  const N = G.blocks.length, all = G.blocks.map((_, i) => i), v0 = G.blocks.findIndex(b => b.g.kind === 'v'), opts = [];
+  if (v0 >= 0) { const L = all.filter(i => i < v0 || G.blocks[i].g.kind === 'v'), R = all.filter(i => !L.includes(i)); if (R.length) opts.push({cols: [L, R], w: 1.15}); }
+  for (let k = 1; k < N; k++) opts.push({cols: [all.slice(0, k), all.slice(k)], w: 1});
+  opts.push({cols: [all], w: 1});
+  let best = null;
+  for (const o of opts) {
+    const col = i => o.cols[0].includes(i) ? 0 : 1, two = o.cols.length > 1, ports = all.map(() => [0, 0]), gap = all.map(() => .75);
+    const C = {L: .35, R: .35, n: 0}, X = {L: .35, R: .3, n: 0};
+    const E = G.edges.map(e => {
+      const a = col(e.a), b = col(e.b), c = o.cols[a], down = a === b && c.indexOf(e.b) === c.indexOf(e.a) + 1, lab = e.t ? e.tw + .35 : .35;
+      if (down) { gap[e.a] = 1.75; return {...e, down}; }
+      const g = two && !(a && b) ? C : X, sa = two && a && !b ? 0 : 1, sb = two && b && !a ? 0 : 1;
+      g.n++; ports[e.a][sa]++; ports[e.b][sb]++;
+      g[sa ? 'L' : 'R'] = Math.max(g[sa ? 'L' : 'R'], lab); g[sb ? 'L' : 'R'] = Math.max(g[sb ? 'L' : 'R'], .95);
+      return {...e, sa, sb, g: g === C ? 'C' : 'X'};
+    });
+    const gw = g => g.n ? g.L + g.R + .3 + .62 * Math.min(g.n, 7) : 0;
+    const cw = o.cols.map(c => Math.max(...c.map(i => sz[i].w))), mh = all.map(i => Math.max(...ports[i]) * 1.2);
+    const hs = o.cols.map(c => c.reduce((s, i, k) => s + Math.max(sz[i].h, mh[i]) + (k < c.length - 1 ? gap[i] : 0), 0));
+    const gc = two ? Math.max(gw(C), .9) : 0, gx = gw(X), f = Math.min(max, W / (cw.reduce((a, b) => a + b, 0) + gc + gx), H / (Math.max(...hs) + .2));
+    if (!best || f * o.w > best.f * best.w) best = {...o, f, E, C, X, gc, gx, cw, mh, gap};
+  }
+  return best;
+}
+// nakreslí šipky do uliček mezi rámečky
+function stFlowDraw(pl, box, els) {
+  const f = pl.f, o = box.getBoundingClientRect(), k = o.width / box.offsetWidth || 1, rc = els.map(e => { const r = e.getBoundingClientRect(); return {l: (r.left - o.left) / k, r: (r.right - o.left) / k, t: (r.top - o.top) / k, b: (r.bottom - o.top) / k}; });
+  const mid = i => (rc[i].t + rc[i].b) / 2, ps = {};
+  pl.E.forEach((e, i) => { if (e.down) return; (ps[e.a + '|' + e.sa] = ps[e.a + '|' + e.sa] || []).push({e, i, y: mid(e.b), k: 'ya'}); (ps[e.b + '|' + e.sb] = ps[e.b + '|' + e.sb] || []).push({e, i, y: mid(e.a), k: 'yb'}); });
+  for (const key in ps) { const [i] = key.split('|').map(Number), l = ps[key].sort((a, b) => a.y - b.y || a.i - b.i), r = rc[i], st = Math.min((r.b - r.t) / (l.length + 1), f * 3); l.forEach((p, j) => p.e[p.k] = (r.t + r.b) / 2 + (j - (l.length - 1) / 2) * st); }
+  const colR = pl.cols.map(c => Math.max(...c.map(i => rc[i].r))), colL = pl.cols.map(c => Math.min(...c.map(i => rc[i].l)));
+  // vodorovné kusy zleva a zprava v prostřední uličce nesmí splynout
+  const cE = pl.E.filter(e => e.g === 'C'), lp = [], rp = [];
+  cE.forEach(e => { (e.sa ? lp : rp).push([e, 'ya']); (e.sb ? lp : rp).push([e, 'yb']); });
+  rp.forEach(([e, q]) => { for (let n = 0; n < 4; n++) { const h = lp.find(([x, w]) => x !== e && Math.abs(x[w] - e[q]) < f * .42); if (!h) break; e[q] = h[0][h[1]] + f * .45; } });
+  const pts = (e, x) => [[e.sa ? rc[e.a].r : rc[e.a].l, e.ya], [x, e.ya], [x, e.yb], [e.sb ? rc[e.b].r : rc[e.b].l, e.yb]];
+  const seg = p => [[p[0], p[1]], [p[1], p[2]], [p[2], p[3]]].map(([a, b]) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+  const hit = (a, b) => { let n = 0; for (const s of a) for (const t of b) if (s[0] <= t[2] && t[0] <= s[2] && s[1] <= t[3] && t[1] <= s[3]) n++; return n; };
+  for (const [g, x0, x1] of [['C', colR[0], colL[1]], ['X', colR[colR.length - 1], box.offsetWidth]]) {
+    const l = pl.E.filter(e => e.g === g); if (!l.length) continue;
+    const a = x0 + pl[g].L * f, z = x1 - pl[g].R * f, X = l.map((_, i) => l.length < 2 ? (a + z) / 2 : a + (z - a) * i / (l.length - 1));
+    const S = l.map(e => X.map(x => seg(pts(e, x)))), cost = p => { let c = 0; for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) c += hit(S[i][p[i]], S[j][p[j]]); return c; };
+    let p = l.map((e, i) => i).sort((i, j) => Math.abs(l[i].ya - l[i].yb) - Math.abs(l[j].ya - l[j].yb)); { const q = []; p.forEach((e, x) => q[e] = x); p = q; }
+    let c = cost(p);
+    for (let go = true, n = 0; go && c && n < 12; n++) { go = false; for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) { [p[i], p[j]] = [p[j], p[i]]; const y = cost(p); if (y < c) { c = y; go = true; } else [p[i], p[j]] = [p[j], p[i]]; } }
+    l.forEach((e, i) => { e.x = X[p[i]]; });
+  }
+  const n1 = x => x.toFixed(1), pills = []; let h = '';
+  pl.E.forEach(e => {
+    let p, dir, tx, ty;
+    if (e.down) { const x = rc[e.a].l + f * 1.1; p = [[x, rc[e.a].b], [x, rc[e.b].t]]; dir = [0, 1]; tx = x + f * .5; ty = (rc[e.a].b + rc[e.b].t) / 2; }
+    else { p = pts(e, e.x); dir = [Math.sign(p[3][0] - p[2][0]) || 1, 0]; tx = e.sa ? rc[e.a].r + f * .12 : rc[e.a].l - f * (.12 + e.tw); ty = e.ya; if (Math.abs(e.ya - e.yb) < 1) p = [p[0], p[3]]; }
+    if (e.t) pills.push([tx, ty - f * .5, tx + e.tw * f, ty + f * .5]);
+    const E = p[p.length - 1], hd = f * .62, q = [E[0] - dir[0] * hd * .7, E[1] - dir[1] * hd * .7]; let D = `M${n1(p[0][0])} ${n1(p[0][1])}`;
+    for (let i = 1; i < p.length; i++) {
+      const c = i === p.length - 1 ? q : p[i], b = p[i - 1], w = p[i + 1];
+      if (!w) { D += `L${n1(c[0])} ${n1(c[1])}`; continue; }
+      const r = Math.min(f * .5, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2, Math.hypot(w[0] - c[0], w[1] - c[1]) / 2), u = (s, t) => [Math.sign(t[0] - s[0]), Math.sign(t[1] - s[1])], a = u(b, c), z = u(c, w);
+      D += `L${n1(c[0] - a[0] * r)} ${n1(c[1] - a[1] * r)}Q${n1(c[0])} ${n1(c[1])} ${n1(c[0] + z[0] * r)} ${n1(c[1] + z[1] * r)}`;
+    }
+    const s = [-dir[1], dir[0]], T = [E, [E[0] - dir[0] * hd + s[0] * hd * .55, E[1] - dir[1] * hd + s[1] * hd * .55], [E[0] - dir[0] * hd - s[0] * hd * .55, E[1] - dir[1] * hd - s[1] * hd * .55]];
+    h += `<g class="k-${e.k}"><path class="fb" d="${D}"/><path class="fa" d="${D}"/><polygon points="${T.map(t => n1(t[0]) + ',' + n1(t[1])).join(' ')}"/>`
+      + (e.t ? `<rect x="${n1(tx)}" y="${n1(ty - f * .5)}" width="${n1(e.tw * f)}" height="${n1(f)}" rx="${n1(f * .2)}"/><text x="${n1(tx + e.tw * f / 2)}" y="${n1(ty + f * .27)}">${esc(e.t)}</text>` : '') + '</g>';
+  });
+  box.insertAdjacentHTML('beforeend', `<svg class="fsv" width="${box.offsetWidth}" height="${box.offsetHeight}" style="font-size:${n1(f * .8)}px;stroke-width:${n1(f * .15)}">${h}</svg>`);
+  return !pills.some((a, i) => pills.some((b, j) => j < i && a[0] < b[2] - 1 && b[0] < a[2] - 1 && a[1] < b[3] - 1 && b[1] < a[3] - 1)); // popisky se nepřekrývají
+}
 function stageFit() {
   if (!ST.on) return;
-  let d = stageData(ST.song); const body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
+  let d = stageData(ST.song); const G = d.graph, rep0 = d.rep; if (G) d.rep = G.rep; const body = $('#stBody'), small = Math.min(innerWidth, innerHeight) < 500;
   $('#stage').classList.toggle('dark', S().theme === 'dark' || (S().theme !== 'light' && matchMedia('(prefers-color-scheme:dark)').matches));
-  $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small>${d.rep ? `<div class="rp"${d.rep.length > (ST.mode === 'brief' ? 28 : 12) ? ' style="font-size:17px;white-space:normal"' : ''}>${ST.mode === 'brief' ? '↻ ' : ''}${esc(d.rep)}</div>` : ''}</div>
+  const top = () => { $('#stTop').innerHTML = `<div class="tt"><b>${esc(d.title)}</b><small>${esc(d.sub)}</small>${d.rep ? `<div class="rp"${d.rep.length > (ST.mode === 'brief' ? 28 : 12) ? ' style="font-size:17px;white-space:normal"' : ''}>${ST.mode === 'brief' ? '↻ ' : ''}${esc(d.rep)}</div>` : ''}</div>
     <span id="stPg"></span>
     <span class="trg"><button data-st="tr-" title="O půltón níž">−</button><span class="ky"><small>${d.tr ? 'posun ' + (d.tr > 0 ? '+' : '−') + Math.abs(d.tr) : d.key ? 'tónina' : 'transpozice'}</small><b>${esc(d.key || '±0')}</b></span><button data-st="tr+" title="O půltón výš">+</button></span>
     <span class="seg">${[['all', 'Celá'], ['flow', 'Šipky'], ['stack', 'Pod sebou'], ['brief', 'Zkráceně']].map(([k, t]) => `<button data-st="m-${k}"${ST.mode === k ? ' class="on"' : ''}>${t}</button>`).join('')}</span>
     <button data-st="ch">${ST.ch ? 'S textem' : 'Jen akordy'}</button>
-    <button data-st="x" title="Zavřít (Esc)">✕</button>`;
+    <button data-st="x" title="Zavřít (Esc)">✕</button>`; }; top();
   body.classList.toggle('fw', ST.mode === 'flow'); body.style.setProperty('--air', '0px');
   let meas, folded = false;
   const prep = fold => {
@@ -2395,6 +2500,32 @@ function stageFit() {
   d.blocks.forEach((b, i) => { b.lines = [...$('#stMeas').children[i].querySelectorAll('.sn')].map(x => x.innerHTML); });
   meas = $('#stMeas');
   };
+  if (G) { // nakreslené šipky; když by vyšly moc malé, použije se verze s textovými
+    const old = d.blocks, cx = document.createElement('canvas').getContext('2d'); cx.font = '800 80px ' + getComputedStyle($('#stage')).fontFamily;
+    G.edges.forEach(e => { e.tw = e.t ? cx.measureText(e.t).width / 100 + .45 : 0; });
+    let pl = null; d.blocks = G.blocks; body.classList.add('nw');
+    for (const cn of small ? [true] : [false, true]) {
+      body.classList.toggle('cn', cn); if (!pl) prep(null); else { meas.style.fontSize = '20px'; }
+      meas.classList.add('mx'); let px = 20;
+      for (let k = 0; k < 2; k++) { // podruhé ve výsledné velikosti: systémové písmo má podle velikosti jiné rozestupy
+        meas.style.fontSize = px + 'px';
+        const sz = [...meas.children].map(e => { const r = e.getBoundingClientRect(); return {w: (Math.max(r.width, e.scrollWidth + px * .22) + 1) / px, h: r.height / px}; });
+        pl = stFlowPlan(G, sz, body.clientWidth, body.clientHeight, ST.ch ? 110 : 60); px = pl.f;
+      }
+      if (pl.f >= 15.5) break;
+    }
+    if (pl.f >= (small ? 8.5 : 13)) {
+      const f = pl.f, sp = Math.max(0, body.clientWidth - f * (pl.cw.reduce((a, b) => a + b, 0) + pl.gc + pl.gx)), two = pl.cols.length > 1, ex = two ? Math.min(sp, f * 2) : 0;
+      ST.n = 1; ST.page = 0; ST.f = f; ST.c = pl.cols.length;
+      const inn = pl.X.n ? 0 : 1, ws = pl.cw.map((w, i) => w * f + (sp - ex) / pl.cw.length);
+      body.innerHTML = `<div class="cols fg" style="font-size:${f}px">${pl.cols.map((c, i) => `<div class="col" style="width:${ws[i]}px;margin-right:${i < pl.cols.length - 1 ? pl.gc * f + ex : 0}px">${c.map((b, j) => stBlock(d.blocks[b], 0, d.blocks[b].lines.length).replace('<div class="sb', `<div data-b="${b}" style="min-height:${pl.mh[b]}em;margin-bottom:${j < c.length - 1 ? pl.gap[b] : 0}em" class="sb`)).join('')}</div>`).join('')}</div>`;
+      const H = body.clientHeight - f * .15, air = Math.min(f * .6, ...$$('#stBody .col').map(c => { const e = c.lastElementChild, n = c.querySelectorAll('.sn.tx').length; return n ? (H - (e.getBoundingClientRect().bottom - c.getBoundingClientRect().top)) / n : 1e3; }));
+      if (air > 1) body.style.setProperty('--air', (air * .95).toFixed(1) + 'px');
+      const box = $('#stBody .fg'); if (stFlowDraw(pl, box, G.blocks.map((_, i) => box.querySelector(`[data-b="${i}"]`)))) return stagePage(0);
+      body.style.setProperty('--air', '0px');
+    }
+    d.blocks = old; d.rep = rep0; top(); body.classList.remove('cn');
+  }
   prep(null);
   const W = body.clientWidth, GOOD = small ? 13 : 21, LOW = small ? 10 : 15, HARD = small ? 10.3 : 12;
   const search = pages => {
