@@ -18,6 +18,15 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system
 button,select,input,textarea{font:inherit;color:inherit}
 button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap;min-height:34px}
 button:hover{background:var(--hover)}
+button.anbtn{border-color:var(--accent);color:var(--accent);font-weight:700;min-height:44px}
+.an-top{position:sticky;top:-18px;z-index:2;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--line);font-size:18px;line-height:1.35}.an-top small{color:var(--muted);margin-right:8px;font-size:13px}
+.an-fill{display:block;margin:8px 0;padding:6px 0}.an-fill input{width:20px;height:20px;vertical-align:middle;margin-right:6px}.an-fill small{color:var(--muted)}
+.an-list{display:flex;flex-direction:column;gap:10px}.an-p{--c:var(--muted);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:10px;padding:8px}
+.an-p.k-v{--c:#2f6fde}.an-p.k-r{--c:#d9480f}.an-p.k-b{--c:#8a3ffc}
+.an-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.an-h select{font-size:16px;font-weight:700;color:var(--c);min-height:40px}.an-h button{min-height:40px}.an-r{font-weight:700;color:var(--c);padding:6px}
+button.an-l{display:block;width:100%;text-align:left;white-space:normal;border:0;border-top:1px dashed var(--line);border-radius:0;background:none;padding:7px 4px;font-size:15px;line-height:1.3}.an-h+.an-l{margin-top:6px;pointer-events:none}
+.an-l b{color:var(--accent);font-size:12px;margin:0 2px}.an-c{color:var(--muted);font-size:13px;padding:4px}
+.an-foot{position:sticky;bottom:-18px;background:var(--panel);padding:10px 0;border-top:1px solid var(--line)}
 button.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 button.on{background:var(--accent);border-color:var(--accent);color:#fff}
 button.danger{color:#c0392b}
@@ -1373,6 +1382,14 @@ const WEB_SITES = [
   {k:'g', name:'Google', url: q => 'https://www.google.com/search?q=' + encodeURIComponent(q + ' akordy'),
    tip:'Funguje jakýkoli web, kde jsou akordy na řádku nad textem nebo v [hranatých závorkách].'},
 ];
+// web s prázdným řádkem za každým řádkem: jeden se vynechá, víc jich odděluje sloky
+function unSpace(L) {
+  const T = l => l != null && l.trim() && !/^\s*\{/.test(l), i0 = L.findIndex(T), n = L.filter(T).length;
+  if (n < 8 || L.filter((l, i) => T(l) && T(L[i + 1])).length > n * .2) return L;
+  const out = []; let e = 0;
+  L.forEach((l, i) => { if (!l.trim()) { e++; return; } if (e > 1 || (e && (i <= i0 || !T(l)))) out.push(''); e = 0; out.push(l); });
+  return out;
+}
 function webClean(raw) {
   let t = cleanText(raw).replace(/[   ]/g, ' ').replace(/[​﻿]/g, '');
   t = t.split('\n').map(l => { let o = ''; for (const ch of l) o += ch === '\t' ? ' '.repeat(8 - o.length % 8) : ch; return o.replace(/\s+$/, ''); }).join('\n');
@@ -1413,6 +1430,12 @@ function webClean(raw) {
       L = after;
     }
   }
+  if (sm && title) { // supermusic: jméno a název ještě jednou na začátku textu, odsazené řádky
+    const k = [title, artist].map(x => norm(x).trim()); let i = 0;
+    while (i < L.length && (!L[i].trim() || k.includes(norm(L[i]).trim()))) i++;
+    L = L.slice(i).map(l => l.replace(/^ {1,3}(?=\S)/, ''));
+  }
+  L = unSpace(L);
   const inline = L.some(l => !isSec(l) && /\[([^\]]+)\]/.test(l) && [...l.matchAll(/\[([^\]]+)\]/g)].some(m => isChord(m[1])));
   if (!inline) {
     // převod akordů nad textem mimo bloky tabů
@@ -1649,7 +1672,7 @@ function webModal() {
     <textarea id="w_txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Sem vlož zkopírovaný text písně…">${esc(dr.txt || '')}</textarea>
     <div class="mgrid"><label>Název<input type="text" id="w_t" autocomplete="off" value="${esc(dr.t || '')}"></label><label>Interpret<input type="text" id="w_a" autocomplete="off" value="${esc(dr.a || '')}"></label></div>
     <div class="song wprev" id="w_pv"></div>
-    <div class="mfoot"><button data-w="clear">Vyčistit</button><span class="sp"></span><button data-act="close">Zavřít</button><button data-w="edit">Uložit a upravit</button><button data-w="save" class="pri">Uložit</button></div>`, async e => {
+    <div class="mfoot"><button data-w="clear">Vyčistit</button><span class="sp"></span><button data-act="close">Zavřít</button><button data-w="edit">Uložit a upravit</button><button data-w="save">Uložit</button><button data-w="flow" class="pri">Uložit a připravit šipky</button></div>`, async e => {
     const wr = e.target.closest('[data-wr]'); if (wr) { webPick(wr); return; }
     const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return;
     if (w === 'search') { webSearch(); return; }
@@ -1669,7 +1692,7 @@ function webModal() {
       } catch (err) { toast('Schránku nejde přečíst – vlož text do pole ručně (podržet → Vložit).'); $('#w_txt').focus(); }
     } else if (w === 'clear') {
       $('#w_txt').value = $('#w_t').value = $('#w_a').value = ''; $('#w_t').dataset.man = $('#w_a').dataset.man = ''; webUpd(); $('#w_q').focus();
-    } else if (w === 'save' || w === 'edit') {
+    } else if (w === 'save' || w === 'edit' || w === 'flow') {
       if (!$('#w_txt').value.trim()) { toast('Nejdřív vlož text písně.'); return; }
       if (!$('#w_t').value.trim()) $('#w_t').value = q || 'Píseň z webu';
       const text = webBuild(), p = parse(text);
@@ -1680,6 +1703,7 @@ function webModal() {
       localStorage.removeItem(WEB_LS); closeModal();
       location.hash = (w === 'edit' ? 'e=' : 's=') + song.id;
       toast('Uloženo do zpěvníku');
+      if (w === 'flow') { route(); anModal(song); }
     }
   });
   const ta = $('#w_txt');
@@ -1946,6 +1970,7 @@ function renderView(keepScroll) {
   main.innerHTML = `<div class="vbar">
     <button class="mob ghost" data-act="back" title="Zpět">←</button>
     <button data-act="stage" class="pri bigbtn" title="Velké zobrazení na pódium: co největší písmo přes celou obrazovku (klávesa V)">⛶ VELKÉ</button>
+    ${anNeeds(song) ? '<button data-act="flow" class="anbtn" title="Rozebere píseň na sloky a refrény, aby fungovaly šipky">⇢ Připravit šipky</button>' : ''}
     <div class="grp" title="Transpozice"><button data-act="tr-">−</button><span class="trl">${tr ? (tr > 0 ? '+' : '') + tr : 'tón.'}</span><button data-act="tr+">+</button></div>
     <select data-act="instr" title="Nástroj pro akordové značky">${Object.entries(INSTR).map(([k, v]) => `<option value="${k}"${k === st.instrument ? ' selected' : ''}>${v.name}</option>`).join('')}</select>
     <button data-act="tg-diagrams" class="${st.diagrams ? 'on' : ''}" title="Akordové značky (diagramy)">▦</button>
@@ -1967,6 +1992,7 @@ function moreMenu() {
   const st = S();
   modal(`<h3>Píseň</h3><div class="menu">
     <button data-m="edit">✏️ Upravit text</button>
+    <button data-m="flow">⇢ Rozebrat pro šipky<small>Určí sloky, refrény a mezihry, doplní chybějící akordy. Před uložením ukáže návrh.</small></button>
     <button data-m="chords">${st.chords ? '🙈 Skrýt akordy' : '🎸 Zobrazit akordy'}</button>
     <button data-m="notes">${st.notes ? '🙈 Skrýt poznámky' : '📝 Zobrazit poznámky'}</button>
     <button data-m="bass">${st.bass ? '𝄢 Skrýt basové taby' : '𝄢 Zobrazit basové taby'}</button>
@@ -1983,6 +2009,7 @@ function moreMenu() {
     if (m === 'f-' || m === 'f+') { st.font = Math.max(11, Math.min(40, st.font + (m === 'f+' ? 2 : -2))); save(); renderView(true); return; }
     closeModal();
     if (m === 'edit') location.hash = 'e=' + song.id;
+    else if (m === 'flow') anModal(song);
     else if (m === 'lists') songListsModal(song);
     else if (m === 'chords') { st.chords = !st.chords; save(); renderView(true); }
     else if (m === 'notes') { st.notes = !st.notes; save(); renderView(true); }
@@ -2794,6 +2821,261 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopImmediatePropagation();
 }, true);
 
+/* ============ rozbor písně pro šipky ============ */
+// Přepíše zápis písně tak, aby každá část měla svoje označení ({sov: 1.}, {soc: R:}, {sob: Bridge}, {sov: Předehra}…). Text, akordy ani poznámky se neztrácejí.
+const AN_ENV = /^\s*\{\s*(sov|soc|sob|start_of_verse|start_of_chorus|start_of_bridge)\s*(?:[:\s]\s*(.*?))?\s*\}\s*$/i, AN_END = /^\s*\{\s*(eov|eoc|eob|end_of_verse|end_of_chorus|end_of_bridge)\s*\}\s*$/i;
+const AN_TAB = /^\s*\{\s*(sot|sog|start_of_tab|start_of_grid)\b/i, AN_TEND = /^\s*\{\s*(eot|eog|end_of_tab|end_of_grid)\b/i;
+const anTx = r => r.replace(/\[[^\]]*\]/g, ''), anCh = r => [...r.matchAll(/\[([^\]]*)\]/g)].map(m => m[1].replace(/^\(|\)$/g, '')).filter(isChord);
+const anLy = r => !!r.trim() && !/^\s*[{#]/.test(r), anSung = r => anLy(r) && /[\p{L}\d]/u.test(anTx(r)), anKey = r => norm(anTx(r)).replace(/[^a-z0-9]+/g, ' ').trim();
+const anSame = (a, b) => { if (a === b) return !!a; const x = a.split(' '), y = b.split(' '), m = Math.max(x.length, y.length); return m > 3 && stEdit(x, y) / m <= .25; };
+const anLines = p => p.lines.filter(anSung);
+// co říká popisek: část písně, nebo null
+function anLabel(s) {
+  let t = String(s || '').replace(/[[\]]/g, '').trim(); if (/^\(.*\)$/.test(t)) t = t.slice(1, -1);
+  t = stNoCount(t).replace(/^\W+(?=\w)/, m => m.replace(/[^®]/g, '')); const n = norm(t);
+  if (!t) return null;
+  if (/^(®|r\s*\d*|rf|ref\w*\.?\s*\d*|refren\s*\d*|chorus\s*\d*|refrain\s*\d*|\d+\.?\s*refren)\.?$/.test(n)) return {kind: 'r', num: (n.match(/\d+/) || [])[0]};
+  if (/^(s\s*\d+|(verse|vers|sloka|strofa)\s*\d*|\d+\.?\s*(sloka|verse)|\d{1,2}\.?)\.?$/.test(n)) return {kind: 'v', num: (n.match(/\d+/) || [])[0]};
+  if (/^(br|bridge|most|middle ?8?|pre.?chorus|predrefren)\s*\d*\.?$/.test(n)) return {kind: 'b'};
+  if (RE_OTHER.test(t) && t.length <= 24) return {kind: 'o', name: t.charAt(0).toUpperCase() + t.slice(1)};
+  return null;
+}
+function anRead(text) {
+  let L = cleanText(text).split('\n');
+  const envs = L.filter(l => AN_ENV.test(l)), soft = envs.every(l => { const m = l.match(AN_ENV); return /v/i.test(m[1].replace(/start_of_/i, '').charAt(0) + m[1].slice(-1)) && !m[2]; });
+  if (soft) L = L.map(l => AN_ENV.test(l) || AN_END.test(l) ? '' : l);
+  if (soft) { const r = webClean(L.join('\n')); L = r.body.split('\n'); if (r.title && !/\{\s*(title|t)\s*:/i.test(text)) L.unshift(`{title: ${r.title}}`, ...(r.artist ? [`{artist: ${r.artist}}`] : [])); }
+  else L = overLines(L).filter(l => l !== null).map(l => l.lab ? `{c: ${l.lab}}` : l);
+  const head = [], parts = []; let cur = null, env = null, tab = null, wait = [], name = null;
+  const lab = x => x && {...x, lock: true};
+  const open = o => { parts.push(cur = {kind: 'v', name: '', n: 1, lines: [], ...o}); if (name) { Object.assign(cur, cur.lock ? {} : name.l, {n: Math.max(cur.n, name.n)}); name = null; } if (wait.length) { cur.lines.push(...wait); wait = []; } return cur; };
+  const drop = () => { if (name) { const x = name; name = null; if (x.l.kind === 'r' || x.l.kind === 'v' && x.l.num) parts.push({ref: x.raw, kind: x.l.kind, name: '', n: x.n, lines: []}); else parts.push({kind: x.l.kind, name: x.l.name || '', n: x.n, lines: [`{c: ${x.raw}}`], lock: true, empty: true}); } };
+  for (const raw of L) {
+    if (tab) { tab.lines.push(raw); if (AN_TEND.test(raw)) { tab = null; } continue; }
+    if (AN_TAB.test(raw)) { drop(); parts.push(tab = {kind: 't', name: (raw.match(/:\s*([^}]*)/) || [])[1] || '', n: 1, lines: [...wait.splice(0), raw]}); cur = null; continue; }
+    let m = raw.match(AN_ENV);
+    if (m) {
+      const c = /c(horus)?$/i.test(m[1]) ? 'r' : /b$|bridge$/i.test(m[1]) ? 'b' : 'v', l = anLabel(m[2]); env = true;
+      if (name && !m[2] && c === 'v') { open({}); cur.lock = true; } else { drop(); open({kind: c === 'v' && l ? l.kind : c, name: l && l.name || '', num: l && l.num, lab: (m[2] || '').trim(), n: stCount(m[2]), lock: true}); }
+      continue;
+    }
+    if (AN_END.test(raw)) { env = null; cur = null; continue; }
+    const d = raw.match(DIR_RE);
+    if (d) {
+      const k = d[1].toLowerCase(), v = (d[2] || '').trim();
+      if (k === 'chorus') { drop(); const l = anLabel(v); parts.push({ref: v || 'R:', kind: l ? l.kind : 'r', name: '', n: stCount(v), lines: []}); cur = null; continue; }
+      if (/^(np|new_page|colb|column_break)$/.test(k)) { drop(); parts.push({kind: 'k', name: '', n: 1, lines: [raw]}); cur = null; continue; }
+      if (/^(x_note|note|x_bass|x_bars|x_btab)$/.test(k)) { (cur ? cur.lines : wait).push(raw); continue; }
+      if (/^(c|ci|cb|comment|comment_italic|comment_box|highlight)$/.test(k)) {
+        if (env && cur && cur.lines.length) { cur.lines.push(raw); continue; }
+        const l = anLabel(v), q = v.match(/^([^:]{2,24}):\s*(\S.*)$/), ql = q && anLabel(q[1]);
+        if (l && !(cur && cur.lock && env)) { drop(); cur = null; name = {l: lab(l), n: stCount(v), raw: v}; }
+        else if (ql && ql.kind === 'o') { drop(); parts.push({...lab(ql), n: stCount(v), lines: [`{c: ${q[2]}}`]}); cur = null; }
+        else if (cur) cur.lines.push(raw); else wait.push(raw);
+        continue;
+      }
+      head.push(raw); continue;
+    }
+    if (!raw.trim()) { if (env) { if (cur && cur.lines.length) cur.lines.push(raw); } else cur = null; continue; }
+    if (/^#/.test(raw)) { (cur ? cur.lines : wait).push(raw); continue; }
+    // „R:“, „2.“ nebo „Mezihra:“ na začátku řádku začíná novou část
+    if (!env || (cur && !cur.lab)) {
+      const t = anTx(raw).trim(); let x;
+      if ((x = anLabel(t.replace(/:$/, ''))) && t.length <= 24 && (/:$/.test(t) || x.kind !== 'o' || !anCh(raw).length) && !/^\d+\.?$/.test(t)) {
+        if (x.kind === 'o' && anCh(raw).length) { drop(); cur = null; open({...lab(x), n: stCount(t), lines: [anCh(raw).map(c => `[${c}]`).join(' ')]}); continue; }
+        if (!anCh(raw).length) { drop(); if (cur) cur.lines.length || parts.splice(parts.indexOf(cur), 1); cur = null; name = {l: lab(x), n: stCount(t), raw: t}; continue; }
+      }
+      const r = raw.match(/^((?:\s*\[[^\]]*\])*)\s*(?:®\s*:?|(?:Refr[ée]n|Refrain|Chorus|Ref|R)\s*(\d*)\s*[.:]+)\s*:?\s*/i), v = !r && raw.match(/^((?:\s*\[[^\]]*\])*)\s*(\d{1,2})\s*[.)]\s*(?=[\p{L}[„"'(])/u);
+      if (r || v) {
+        const rest = (r || v)[1].trimStart() + raw.slice((r || v)[0].length); drop();
+        if (cur && !cur.lines.some(anLy)) parts.splice(parts.indexOf(cur), 1);
+        const keep = cur && !cur.lines.some(anLy) ? cur.lines : [];
+        if (r && !anSung(rest) && !anCh(rest).length || r && /^\(?\d+\s*[x×]\)?$/i.test(rest.trim())) { parts.push({ref: 'R' + (r[2] || '') + ':', num: r[2], kind: 'r', name: '', n: stCount(rest), lines: []}); cur = null; continue; }
+        open({kind: r ? 'r' : 'v', num: (r || v)[2], lock: true, lines: keep}); cur.lines.push(rest); continue;
+      }
+    }
+    if (!cur) open({});
+    cur.lines.push(raw);
+  }
+  drop();
+  // první „R:“ bez textu patří k odstavci, který za ním následuje
+  const fr = parts.findIndex(p => p.ref && p.kind === 'r'), nx = parts[fr + 1];
+  if (fr >= 0 && nx && !nx.ref && !nx.lock && nx.kind === 'v' && !parts.some(p => !p.ref && p.kind === 'r')) { nx.kind = 'r'; nx.lock = true; nx.n = parts[fr].n; parts.splice(fr, 1); }
+  if (wait.length) (parts[parts.length - 1] || open({})).lines.push(...wait);
+  parts.forEach(p => { while (p.lines.length && !p.lines[p.lines.length - 1].trim()) p.lines.pop(); });
+  return {head, parts: parts.filter(p => p.ref || p.lines.length)};
+}
+// rozdělí část na dvě: od řádku i začíná nová; značky ({x_note} apod.) zůstanou u svého řádku
+function anSplit(parts, p, i) {
+  while (i > 0 && /^\s*[{#]/.test(p.lines[i - 1])) i--;
+  if (i <= 0 || i >= p.lines.length) return null;
+  const q = {...p, lines: p.lines.slice(i), n: 1, lab: '', num: null}; p.lines = p.lines.slice(0, i);
+  for (const x of [p, q]) { while (x.lines.length && !x.lines[0].trim()) x.lines.shift(); while (x.lines.length && !x.lines[x.lines.length - 1].trim()) x.lines.pop(); }
+  parts.splice(parts.indexOf(p) + 1, 0, q); return q;
+}
+const anJoin = (parts, a, b) => { a.lines.push(...b.lines); parts.splice(parts.indexOf(b), 1); };
+function anGuess(parts) {
+  const free = p => !p.lock && !p.ref && p.kind === 'v' && anLines(p).length, K = p => anLines(p).map(anKey), F = () => parts.filter(free);
+  // prázdný řádek za každým řádkem: spojit a dělit znovu
+  let f = F();
+  if (f.length > 7 && f.filter(p => anLines(p).length === 1).length > f.length * .7) for (let i = parts.length - 1; i > 0; i--) if (free(parts[i]) && free(parts[i - 1])) anJoin(parts, parts[i - 1], parts[i]);
+  const at = (p, k) => p.lines.indexOf(anLines(p)[k]);
+  // řádky, které se opakují v jiné části (nebo ve známém refrénu), se oddělí
+  const runs = () => {
+    const ps = parts.filter(p => !p.ref && 'vrb'.includes(p.kind) && anLines(p).length), ks = ps.map(K); let best = null;
+    ps.forEach((p, a) => ps.forEach((q, b) => {
+      if (b < a || (!free(p) && !free(q))) return;
+      const A = ks[a], B = ks[b];
+      for (let i = 0; i < A.length; i++) for (let j = a === b ? i + 2 : 0; j < B.length; j++) {
+        if (i && j && anSame(A[i - 1], B[j - 1]) && (a !== b || j - 1 >= i + 1)) continue;
+        let n = 0; while (i + n < A.length && j + n < B.length && (a !== b || i + n < j) && anSame(A[i + n], B[j + n])) n++;
+        if (n < 2 || new Set(A.slice(i, i + n)).size < 2) continue;
+        const cut = (x, s, e) => free(x) && (s > 0 || e < anLines(x).length) && (s === 0 || s >= 2) && (e === anLines(x).length || anLines(x).length - e >= 2);
+        const whole = (s, e, x) => s === 0 && e === anLines(x).length;
+        const okA = whole(i, i + n, p) || cut(p, i, i + n), okB = whole(j, j + n, q) || cut(q, j, j + n);
+        if (a !== b && n * 2 >= Math.max(A.length, B.length) && i === j && n < 4 && (i > 0 || i + n < A.length) && A.length === B.length) continue;
+        if (!okA || !okB || (a !== b && whole(i, i + n, p) && whole(j, j + n, q))) continue;
+        if (!best || n > best.n) best = {n, l: a === b ? [[p, j], [p, i]] : [[p, i], [q, j]]};
+      }
+    }));
+    return best;
+  };
+  for (let g = 0, r; g < 12 && (r = runs()); g++) for (const [p, s] of r.l) {
+    if (!free(p)) continue;
+    const e = s + r.n; if (e < anLines(p).length) anSplit(parts, p, at(p, e)); if (s > 0) anSplit(parts, p, at(p, s));
+  }
+  // dlouhý odstavec bez mezer: po čtyřech řádcích
+  F().forEach(p => { while (anLines(p).length >= 12 && anLines(p).length % 4 === 0 && F().length < 3 + anLines(p).length) { const q = anSplit(parts, p, at(p, 4)); if (!q) break; p = q; } });
+  // jen akordy = předehra, mezihra, dohra
+  const isI = p => !p.lock && !p.ref && p.kind === 'v' && !anLines(p).length && p.lines.some(r => anCh(r).length);
+  parts.filter(isI).forEach(p => { p.kind = 'o'; const s = parts.filter(x => x.ref || anLines(x).length), i = parts.indexOf(p); p.name = !s.some(x => parts.indexOf(x) < i) ? 'Předehra' : !s.some(x => parts.indexOf(x) > i) ? 'Dohra' : 'Mezihra'; });
+  // text bez akordů před první oakordovanou částí = mluvený úvod
+  const c1 = parts.findIndex(p => p.lines.some(r => anLy(r) && anCh(r).length)); f = F();
+  if (c1 > 0 && f.length > 2) parts.slice(0, c1).forEach(p => { if (free(p) && !f.some(q => q !== p && K(q).join(' ') === K(p).join(' '))) { p.kind = 'o'; p.name = 'Intro'; } });
+  // opakovaný odstavec = refrén
+  f = F(); const txt = p => K(p).join(' ');
+  const R = parts.filter(p => p.kind === 'r' && !p.ref && anLines(p).length > 1), near = (a, b) => { const x = a.split(' '), y = b.split(' '), m = Math.max(x.length, y.length); return a === b || Math.min(x.length, y.length) > 5 && stEdit(x, y) / m <= .3; };
+  if (R.length) f.forEach(p => { if (R.some(r => near(txt(r), txt(p)))) p.kind = 'r'; });
+  else {
+    const cl = []; f.forEach(p => { const t = txt(p), c = cl.find(c => near(c.t, t)); if (c) c.l.push(p); else cl.push({t, l: [p]}); });
+    let rp = cl.filter(c => c.l.length > 1);
+    const top = rp.slice().sort((a, b) => b.l.length - a.l.length); if (rp.length > 1 && top[0] === cl[0] && top[0].l.length > top[1].l.length) rp = [cl[0]];
+    else if (rp.length > 1) rp = rp.filter(c => c !== cl[0] && c.t.split(' ')[0] !== cl[0].t.split(' ')[0]).slice().sort((a, b) => b.l.length - a.l.length).filter((c, i, a) => c.l.length === a[0].l.length || i === 0);
+    else if (rp.length && rp[0] === cl[0] && rp[0].l.length === 2 && rp[0].l[1] === f[f.length - 1] && cl.length > 1) rp = []; // první sloka na závěr znovu
+    rp.forEach(c => c.l.forEach(p => { p.kind = 'r'; }));
+  }
+  // refrén s měnícím se textem: dva druhy odstavců se pravidelně střídají
+  if (!parts.some(p => p.kind === 'r')) {
+    const c0 = p => p.lines.filter(anLy).flatMap(anCh).filter((c, i, a) => c !== a[i - 1]), lk = (a, b) => { const x = c0(a), y = c0(b); return x.length && y.length && stEdit(x, y) / Math.max(x.length, y.length) <= .25; };
+    const g = []; f.forEach(p => { const c = g.find(c => lk(c.l[0], p)); if (c) c.l.push(p); else g.push({l: [p]}); });
+    const s = f.map(p => g.findIndex(c => c.l.includes(p))), hd = p => txt(p).split(' ').slice(0, 2).join(' '), tl = p => K(p).slice(-1)[0];
+    const c = g.slice(1).find(c => c.l.length > 1 && (c.l.slice(1).every(p => hd(p) === hd(c.l[0]) || anSame(tl(p), tl(c.l[0])))));
+    if (c && c.l.every(p => f.indexOf(p) > 0 && f[f.indexOf(p) - 1] !== p)) c.l.forEach(p => { p.kind = 'r'; });
+  }
+  // „Refrén začátek…“ = jen odkaz
+  const full = parts.filter(p => p.kind === 'r' && !p.ref && anLines(p).length > 1);
+  parts.forEach(p => { if (p.ref || !full.length || !'rv'.includes(p.kind) || p.lines.length !== 1 || !/(\.\.\.|…)\s*$/.test(p.lines[0])) return; const t = anKey(p.lines[0]), h = full.find(r => txt(r).startsWith(t)); if (h || p.kind === 'r') { p.ref = 'R:'; p.kind = 'r'; p.lines = []; } });
+  // dvě půlky sloky (A B, A B…) patří k sobě
+  const ch = p => p.lines.filter(anLy).flatMap(anCh).filter((c, i, a) => c !== a[i - 1]).join(' '), like = (a, b) => { const x = a.split(' '), y = b.split(' '); return stEdit(x, y) / Math.max(x.length, y.length) <= .2; };
+  const seg = []; parts.forEach(p => { if (free(p)) { if (seg.length && seg[seg.length - 1].e === parts.indexOf(p) - 1) { const s = seg[seg.length - 1]; s.l.push(p); s.e++; } else seg.push({l: [p], e: parts.indexOf(p)}); } });
+  const pr = seg.flatMap(s => s.l.length % 2 ? [null] : s.l.filter((_, i) => i % 2 === 0).map((p, i) => [p, s.l[i * 2 + 1]]));
+  if (pr.length > 1 && pr.every(Boolean)) {
+    const [a, b] = pr[0].map(ch);
+    if (a && b && !like(a, b) && pr.every(([x, y]) => (!ch(x) || like(ch(x), a)) && (!ch(y) || like(ch(y), b))) && pr.filter(([x, y]) => ch(x) && ch(y)).length > 1) pr.forEach(([x, y]) => anJoin(parts, x, y));
+  }
+  // jediná část s jinými akordy uprostřed písně, kde se ostatní sloky shodují = bridge
+  const vs = F().filter(p => ch(p)), i0 = parts.findIndex(p => p.kind === 'r');
+  if (vs.length > 2 && i0 >= 0 && !parts.some(p => p.kind === 'b')) { const odd = vs.filter(p => !vs.some(q => q !== p && like(ch(q), ch(p)))); if (odd.length === 1 && vs.indexOf(odd[0]) > 0 && parts.indexOf(odd[0]) > i0) odd[0].kind = 'b'; }
+  parts.forEach(p => { if (p.kind === 'o' && !p.name) p.name = 'Mezihra'; });
+  return parts;
+}
+// doplní akordy do slok a refrénů, kde chybí, podle nejbližší oakordované; vrací počet doplněných částí
+function anFill(parts) {
+  let n = 0; const mk = p => { const b = parse('{sov}\n' + p.lines.join('\n') + '\n{eov}').blocks.find(x => x.lines); return b; };
+  const st = p => { const l = anLines(p); return {l: l.length, c: l.filter(r => anCh(r).length).length}; };
+  const src = parts.filter(p => !p.ref && 'vr'.includes(p.kind) && (s => s.l && s.c >= s.l * .5)(st(p)));
+  parts.forEach(p => {
+    if (p.ref || !'vr'.includes(p.kind)) return; const s = st(p); if (!s.l || s.c >= s.l * .5) return;
+    const own = src.filter(q => q.kind === p.kind), c = (own.length ? own : src.filter(q => st(q).l === s.l)).sort((a, b) => Math.abs(st(a).l - s.l) - Math.abs(st(b).l - s.l));
+    for (const q of c) {
+      const b = mk(p), r = stFill(b, mk(q)); if (!r) continue;
+      const raw = l => l.parts.map(x => (x.chord != null ? `[${x.chord}]` : '') + x.text).join('').replace(/\s+$/, ''), ly = stTx(r).map(raw);
+      if (ly.length !== s.l) { if (p.lines.some(x => !anSung(x))) continue; p.lines = ly; }
+      else { let k = 0; p.lines = p.lines.map(x => anSung(x) ? ly[k++] : x); }
+      n++; p.est = true; break;
+    }
+  });
+  return n;
+}
+function anBuild(head, parts) {
+  let v = 0; const out = [...head, ''], x = p => p.n > 1 ? ` ${p.n}×` : '';
+  parts.forEach(p => {
+    if (p.ref) out.push(`{chorus: ${(stNoCount(p.ref) || 'R') + ':' + x(p)}}`);
+    else if ('kt'.includes(p.kind) || p.empty && p.kind === 'o') out.push(...p.empty ? [`{c: ${p.name}${x(p)}}`] : p.lines);
+    else {
+      const own = p.lab && p.kind === p.k0 && !(p.kind === 'v' && /^\D{0,1}\d+\W*$/.test(stNoCount(p.lab))) ? stNoCount(p.lab) : '';
+      const t = p.kind === 'r' ? ['soc', (own || 'R' + (p.num && p.kind === p.k0 ? p.num : '')) + (/[:.]$/.test(own) ? '' : ':')] : p.kind === 'b' ? ['sob', own && !/^br\.?$/i.test(own) ? own : 'Bridge'] : p.kind === 'o' ? ['sov', p.name] : ['sov', own || ++v + '.'];
+      out.push(`{${t[0]}: ${t[1]}${x(p)}}`, ...p.lines, `{eo${t[0][2]}}`);
+    }
+    out.push('');
+  });
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '').trimEnd() + '\n';
+}
+function anMake(text) { const a = anRead(text); anGuess(a.parts); a.parts.forEach(p => { p.k0 = p.kind; }); return a; }
+// píseň má úsek textu bez označení části
+const anNeeds = song => { const t = song.text; if (song._at !== t) { song._at = t; const p = P(song); song._an = p.blocks.some(b => b.lines.some(l => l.t === 'ly')) && p.blocks.some(b => b.type === 'verse' && !b.label && b.lines.some(l => l.t === 'ly')); } return song._an; };
+const AN_K = [['v', 'Sloka'], ['r', 'Refrén'], ['b', 'Bridge'], ['o:Předehra', 'Předehra'], ['o:Intro', 'Úvod (text)'], ['o:Mezihra', 'Mezihra'], ['o:Sólo', 'Sólo'], ['o:Dohra', 'Dohra']];
+function anModal(song) {
+  const orig = song.text, title = P(song).title || 'Bez názvu'; let a = anMake(orig), fill = true, last = null;
+  const copy = () => a.parts.map(p => ({...p, lines: p.lines.slice()}));
+  const make = () => { const ps = copy(), n = fill ? anFill(ps) : 0; return {n, ps, text: anBuild(a.head, ps)}; };
+  const ln = r => esc(r).replace(/\[([^\]]*)\]/g, '<b>$1</b>');
+  const draw = () => {
+    const m = make(), d = stageParts(parse(m.text)); stCodes(d); const od = stOrder(d) || (d.seq[0] ? d.seq[0].code : '–'), top = $('.mbox') ? $('.mbox').scrollTop : 0; last = m; let v = 0;
+    const poor = a.parts.some(p => !p.ref && 'vr'.includes(p.kind) && (l => l.length && l.filter(r => anCh(r).length).length < l.length * .5)(anLines(p)));
+    modal(`<h3>⇢ Rozbor pro šipky: ${esc(title)}</h3>
+      <div class="an-top"><small>Pořadí</small><b>${esc(od)}</b></div>
+      <p class="wtip">Zkontroluj, co je sloka a co refrén. <b>Ťuknutím na řádek</b> od něj začne nová část.</p>
+      ${poor ? `<label class="an-fill"><input type="checkbox" id="an_f"${fill ? ' checked' : ''}> Doplnit akordy, kde chybí${fill && m.n ? ` <small>(${m.n}× podle oakordované části – odhad, zkontroluj)</small>` : fill ? ' <small>(není podle čeho)</small>' : ''}</label>` : ''}
+      <div class="an-list">${a.parts.map((p, i) => {
+        if (p.kind === 'k') return '';
+        const prev = a.parts[i - 1], can = !p.ref && prev && !prev.ref && !'kt'.includes(prev.kind) && p.kind !== 't';
+        const cnt = `<button data-an="n" data-i="${i}" title="Kolikrát se hraje">${p.n}×</button>`;
+        if (p.ref) return `<div class="an-p k-${p.kind}"><div class="an-h"><span class="an-r">↻ ${esc(p.kind === 'r' ? 'Refrén znovu' : stNoCount(p.ref))}</span>${cnt}</div></div>`;
+        if (p.kind === 't') return `<div class="an-p k-o"><div class="an-h"><span class="an-r">Tabulatura ${esc(p.name)}</span></div></div>`;
+        const val = p.kind === 'o' ? 'o:' + p.name : p.kind, opts = AN_K.some(k => k[0] === val) ? AN_K : [...AN_K, [val, p.name]];
+        return `<div class="an-p k-${p.kind}"><div class="an-h"><select data-i="${i}">${opts.map(([k, t]) => `<option value="${esc(k)}"${k === val ? ' selected' : ''}>${esc(t)}${k === 'v' && val === 'v' ? ' ' + ++v : ''}</option>`).join('')}</select>${cnt}<span class="sp"></span>${can ? `<button data-an="j" data-i="${i}">⤒ Spojit s předchozí</button>` : ''}</div>
+          ${p.lines.map((r, j) => !r.trim() ? '' : anLy(r) ? `<button class="an-l" data-an="s" data-i="${i}" data-j="${j}">${ln(r)}</button>` : `<div class="an-c">${esc(((r.match(DIR_RE) || [])[2] || r))}</div>`).join('')}</div>`; }).join('')}</div>
+      <div class="mfoot an-foot">${song.prev && song.prev.t !== orig ? '<button data-an="back">↺ Původní zápis</button>' : ''}<button data-an="again" title="Zahodit svoje změny v tomhle okně">Znovu rozebrat</button><span class="sp"></span><button data-act="close">Zrušit</button><button data-an="ok" class="pri">Uložit a ukázat šipky</button></div>`, click);
+    $('.mbox').scrollTop = top;
+    if ($('#an_f')) $('#an_f').addEventListener('change', e => { fill = e.target.checked; draw(); });
+    $$('.an-h select').forEach(s => s.addEventListener('change', () => {
+      const p = a.parts[+s.dataset.i], t = anLines(p).map(anKey).join(' '), k0 = p.kind, n0 = p.name, [k, n] = s.value.split(':');
+      a.parts.forEach(q => { if (q === p || (t && !q.ref && q.kind === k0 && q.name === n0 && anLines(q).map(anKey).join(' ') === t)) { q.kind = k; q.name = k === 'o' ? n : ''; q.lab = ''; if (q.empty && k !== 'o') q.empty = false; } });
+      draw();
+    }));
+  };
+  const click = e => {
+    const b = e.target.closest('[data-an]'); if (!b) return;
+    const k = b.dataset.an, i = +b.dataset.i, p = a.parts[i];
+    if (k === 'n') p.n = p.n % 4 + 1;
+    else if (k === 'j') { const q = a.parts[i - 1]; q.lines.push(...p.lines); q.empty = q.empty && p.empty; a.parts.splice(i, 1); }
+    else if (k === 's') { if (!anSplit(a.parts, p, +b.dataset.j)) return; }
+    else if (k === 'again') { a = anMake(orig); }
+    else if (k === 'back') {
+      if (!confirm(song.prev.a === orig ? 'Vrátit zápis písně, jak byl před rozborem?' : 'Vrátit zápis písně, jak byl před rozborem? Změny, které jsi od té doby v písni udělal, se ztratí.')) return;
+      song.text = song.prev.t; delete song.prev; song.updated = Date.now(); save(); closeModal(); renderView(true); toast('Původní zápis je zpátky'); return;
+    } else if (k === 'ok') {
+      if (last.text !== orig) { song.prev = {t: song.prev && song.prev.a === orig ? song.prev.t : orig, a: last.text}; song.text = last.text; song.updated = Date.now(); save(); }
+      closeModal(); renderView(true);
+      ST.mode = 'flow'; ST.ch = false; try { localStorage.setItem('zpevnik.stageMode', 'flow'); localStorage.setItem('zpevnik.stage2', ''); } catch (_) {}
+      stageOpen(); return;
+    }
+    draw();
+  };
+  draw(); $('.mbox').scrollTop = 0;
+}
+
 /* ---- poznámky k řádkům ---- */
 const PRESETS = ['⏸ Stopka', '🔇 Nehraju', '🎤 Zpívá: ', '👥 Všichni', '🎸 Sólo', '🔁 2×', '⏩ Zrychlit', '⏪ Zpomalit', '🤫 Potichu', '🔊 Naplno', '⏹ Konec'];
 function noteModal(song, lineIdx, noteIdx) {
@@ -3455,6 +3737,7 @@ $('#main').addEventListener('click', e => {
     }
     if (a === 'back') location.hash = '';
     else if (a === 'stage') stageOpen();
+    else if (a === 'flow') anModal(song);
     else if (a === 'tr-' || a === 'tr+') { song.transpose = (((song.transpose || 0) + (a === 'tr+' ? 1 : -1)) + 17) % 12 - 5; song.updated = Date.now(); save(); renderView(true); }
     else if (a === 'tg-diagrams') { st.diagrams = !st.diagrams; save(); renderView(true); }
     else if (a === 'tg-bass') { st.bass = !st.bass; save(); renderView(true); }
