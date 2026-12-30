@@ -350,7 +350,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 <div id="printView" hidden></div>
 <div id="scrollCtl" hidden><button data-sc="-">−</button><span id="scSpeed"></span><button data-sc="+">+</button><button data-sc="stop">■</button></div>
 <div id="toast"></div>
-<input type="file" id="fileIn" multiple hidden accept=".cho,.chopro,.chordpro,.crd,.pro,.txt,.json,text/plain,application/json">
+<input type="file" id="fileIn" multiple hidden accept=".pdf,application/pdf,.cho,.chopro,.chordpro,.crd,.pro,.txt,.json,text/plain,application/json">
 <script id="zpevnik-data" type="application/json">null</script>
 <script>
 'use strict';
@@ -1667,7 +1667,7 @@ function webModal() {
     <details class="wman"${proxyUrl() ? '' : ' open'}><summary>Ručně: jiný web a vložení zkopírovaného textu</summary>
     <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}</div>
     <p class="wtip" id="w_tip">Otevři píseň na webu, zkopíruj její text i s akordy, vrať se sem a klepni na <b>Vložit</b>. Akordy nad textem se převedou samy.</p>
-    <div class="wpaste"><button data-w="paste">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small></div>
+    <div class="wpaste"><button data-w="paste">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small> <button data-w="pdf">📄 Z PDF</button></div>
     </details>
     <textarea id="w_txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Sem vlož zkopírovaný text písně…">${esc(dr.txt || '')}</textarea>
     <div class="mgrid"><label>Název<input type="text" id="w_t" autocomplete="off" value="${esc(dr.t || '')}"></label><label>Interpret<input type="text" id="w_a" autocomplete="off" value="${esc(dr.a || '')}"></label></div>
@@ -1676,6 +1676,7 @@ function webModal() {
     const wr = e.target.closest('[data-wr]'); if (wr) { webPick(wr); return; }
     const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return;
     if (w === 'search') { webSearch(); return; }
+    if (w === 'pdf') { $('#fileIn').click(); return; }
     const q = $('#w_q').value.trim();
     const site = WEB_SITES.find(x => x.k === w);
     if (site) {
@@ -1734,6 +1735,139 @@ function webUpd(fill) {
   }
   $('#w_pv').innerHTML = songHTML(parse(webBuild()), {tr: 0, chords: true, notes: true, diagrams: false, instrument: S().instrument});
   webDraft();
+}
+
+/* ============ píseň z PDF ============ */
+// Knihovna pdf.js (Mozilla, licence Apache 2.0) leží vedle aplikace ve složce pdfjs a načte se, až když je potřeba. Soubor zůstává v zařízení.
+let pdfLib = null;
+async function pdfLoad() {
+  if (!pdfLib) {
+    try { pdfLib = await import(new URL('pdfjs/pdf.min.mjs', document.baseURI).href); }
+    catch (e) { throw new Error(/^https?:$/.test(location.protocol) ? 'nenačetla se čtečka PDF – poprvé je k ní potřeba internet' : 'PDF umí jen zpěvník otevřený z webu, ne ze staženého souboru'); }
+    pdfLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs/pdf.worker.min.mjs', document.baseURI).href;
+  }
+  return pdfLib;
+}
+const pdfMed = a => a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : 0;
+// kousky textu na jedné výšce → řádek; x[i] = poloha i-tého znaku
+function pdfRows(items) {
+  const rows = [];
+  items.slice().sort((a, b) => b.y - a.y || a.x - b.x).forEach(t => {
+    const r = rows.find(r => Math.abs(r.y - t.y) < Math.min(r.h, t.h) * .35 || (t.y > r.y && t.y - r.y < r.h * .5 && t.h < r.h * .8 && r.it.some(o => Math.abs(o.x + o.w - t.x) < r.h * .3)));
+    if (r) { r.it.push(t); r.h = Math.max(r.h, t.h); } else rows.push({y: t.y, h: t.h, it: [t]});
+  });
+  return rows.map(r => {
+    let s = '', x = [], end = null; const allCh = r.it.every(t => isChordLine(t.s));
+    r.it.sort((a, b) => a.x - b.x).forEach(t => {
+      if (end != null && (allCh || t.x - end > r.h * .17) && !/\s$/.test(s) && !/^\s/.test(t.s)) { s += ' '; x.push(end); }
+      [...t.s].forEach((c, i, a) => { for (const u of c.normalize('NFC')) { s += u; x.push(t.x + t.w * i / a.length); } });
+      end = t.x + t.w;
+    });
+    const c = s.replace(/[,;](?=\s|$)/g, ' '); if (c !== s && isChordLine(c)) s = c; // „F, G, C“
+    const k = s.length - s.trimStart().length;
+    return {y: r.y, h: r.h, s: s.trim(), x: x.slice(k), x0: r.it[0].x, x1: end};
+  }).filter(r => r.s).sort((a, b) => b.y - a.y);
+}
+// dva sloupce vedle sebe: hledá svislý pruh, kterým nic neprochází
+function pdfCols(items, W) {
+  const rows = pdfRows(items); if (rows.length < 8) return [items];
+  let best = null;
+  for (let x = W * .25; x < W * .75; x += 3) {
+    const cross = items.filter(t => t.x < x + 5 && t.x + t.w > x - 5), lim = cross.length ? Math.min(...cross.map(t => t.y)) : 1e9;
+    if (cross.length > 3) continue;
+    const under = items.filter(t => t.y < lim), L = under.filter(t => t.x + t.w <= x), R = under.filter(t => t.x > x), l = pdfRows(L).filter(r => /\p{L}{3}/u.test(r.s)), r = pdfRows(R).filter(q => /\p{L}{3}/u.test(q.s));
+    if (l.length < 4 || r.length < 4) continue;
+    // skutečný sloupec začíná na stejném místě
+    const x0 = Math.min(...r.map(q => q.x0)), al = r.filter(q => q.x0 - x0 < 14).length;
+    if (al < r.length * .6) continue;
+    const gap = x0 - Math.max(...L.map(t => t.x + t.w)); if (gap < 8) continue;
+    if (!best || lim > best.lim || (lim === best.lim && gap > best.gap)) best = {gap, lim, L, R, top: items.filter(t => t.y >= lim)};
+  }
+  return best ? [best.top, best.L, best.R].filter(a => a.length) : [items];
+}
+// akordy nad řádkem → [G]text podle vodorovné polohy
+function pdfJoin(ch, ly) {
+  const pos = [...ch.s.matchAll(/\S+/g)].map(m => {
+    const at = ch.x[m.index]; if (!isChord(m[0])) return null;
+    let i = ly.x.findIndex(v => v >= at - ly.h * .22); if (i < 0) i = ly.s.length + Math.max(1, Math.round((at - ly.x1) / (ly.h * .5)));
+    return {i, c: m[0]};
+  }).filter(Boolean);
+  let s = ly.s; pos.slice().reverse().forEach(p => { s = s.padEnd(p.i, ' '); s = s.slice(0, p.i) + '[' + p.c + ']' + s.slice(p.i); });
+  return s.trimEnd();
+}
+async function pdfRead(buf, say) {
+  const lib = await pdfLoad(), task = lib.getDocument({data: buf, isEvalSupported: false}), doc = await task.promise, blocks = []; let chars = 0, music = 0;
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      say && say(`Čtu stranu ${n} z ${doc.numPages}…`);
+      const page = await doc.getPage(n), vp = page.getViewport({scale: 1}), tc = await page.getTextContent();
+      const items = tc.items.filter(t => t.str && t.str.trim()).map(t => { const m = lib.Util.transform(vp.transform, t.transform), h = Math.hypot(m[2], m[3]) || t.height; return {s: t.str, x: m[4], y: vp.height - m[5], w: t.width, h, rot: Math.abs(m[1]) > Math.abs(m[0]) * .2}; }).filter(t => !t.rot);
+      items.forEach(t => { chars += t.s.trim().length; music += (t.s.match(/[\uE000-\uF8FF]/g) || []).length; });
+      pdfCols(items, vp.width).forEach((c, i) => { const rows = pdfRows(c); if (!i) while (rows.length && /^[-–\s]*(strana\s*)?\d+(\s*[/z]\s*\d+)?[-–\s]*$/i.test(rows[0].s)) rows.shift(); while (rows.length && /^[-–\s]*(strana\s*)?\d+(\s*[/z]\s*\d+)?[-–\s]*$/i.test(rows[rows.length - 1].s)) rows.pop(); if (rows.length) blocks.push({page: n, first: !i, rows}); });
+      page.cleanup();
+    }
+  } finally { task.destroy(); }
+  if (chars < 40) throw new Error('v PDF není text, jen obrázek (sken nebo fotka) – z toho appka píseň nepřečte');
+  if (music > 40) throw new Error('v PDF jsou noty, ne text s akordy – to appka převést neumí');
+  return pdfSongs(blocks);
+}
+function pdfSongs(blocks) {
+  const all = blocks.flatMap(b => b.rows), lyr = all.filter(r => !isChordLine(r.s)), body = pdfMed(lyr.map(r => r.h)), songs = []; let cur = null, th = 0;
+  const isT = r => r.h >= body * 1.22 && /\p{L}{2}/u.test(r.s) && !isChordLine(r.s) && !/\[/.test(r.s) && !anLabel(r.s.replace(/:$/, '')) && r.s.length < 80;
+  blocks.forEach(b => {
+    const gaps = b.rows.slice(1).map((r, i) => b.rows[i].y - r.y), over = b.rows.slice(1).map((r, i) => isChordLine(b.rows[i].s));
+    // běžný odstup řádků: zvlášť před řádkem textu a zvlášť před řádkem akordů
+    const toCh = b.rows.slice(1).map(r => isChordLine(r.s)), q = c => { const v = gaps.filter((x, i) => !over[i] && toCh[i] === c && x > body * .7).sort((x, y) => x - y); return v.length ? v[v.length >> 2] : 0; };
+    let gl = q(false), gc = q(true); if (gl && gc > gl * 1.65) gc = gl * 1.4; if (gc && gl > gc * 1.3) gl = gc;
+    const brk = i => !over[i] && gaps[i] > (toCh[i] ? gc : gl) * 1.3;
+    b.rows.forEach((r, i) => {
+      if (isT(r) && (!cur || (cur.n > 3 && (!th || r.h >= th * .93)))) {
+        if (cur && norm(cur.title) === norm(r.s)) return; // záhlaví další strany
+        cur = {title: r.s, artist: '', out: [], n: 0, page: b.page}; songs.push(cur); th = th || r.h; return;
+      }
+      if (!cur) songs.push(cur = {title: '', artist: '', out: [], n: 0, page: b.page});
+      if (cur.title && !cur.artist && !cur.n && !isChordLine(r.s) && !/\[|:\s*$/.test(r.s) && r.s.length < 60 && (r.h >= body * 1.1 || (Math.abs(r.h - body) > body * .06 && b.rows[i + 1] && r.y - b.rows[i + 1].y > r.h * 1.7)) && !anLabel(r.s)) { cur.artist = r.s.replace(/^\(|\)$/g, ''); return; }
+      if (i && brk(i - 1)) cur.out.push(null);
+      else if (!i && !b.first) cur.out.push(null);
+      cur.out.push(r); cur.n++;
+    });
+  });
+  return songs.map(s => {
+    const L = []; let i = 0;
+    while (i < s.out.length) {
+      const r = s.out[i], nx = s.out[i + 1];
+      if (r === null) L.push('');
+      else if (isChordLine(r.s) && !/\[/.test(r.s)) { if (nx && !isChordLine(nx.s) && !/\[/.test(nx.s) && r.y - nx.y < Math.max(r.h, nx.h) * 2.4 && r.y > nx.y) { L.push(pdfJoin(r, nx)); i++; } else L.push(r.s.split(/\s+/).map(c => isChord(c) ? `[${c}]` : c).join(' ')); }
+      else L.push(r.s);
+      i++;
+    }
+    const text = L.join('\n').replace(/\n{3,}/g, '\n\n').trim(), c = webClean((s.title ? `{title: ${s.title}}\n` : '') + text);
+    const strip = c.body.split('\n').filter(l => !/^\s*\{\s*(title|t|artist|a)\s*:/i.test(l)).join('\n').trim();
+    return {title: s.title || c.title, artist: s.artist || c.artist, body: strip, nch: (strip.match(/\[[^\]]+\]/g) || []).length, page: s.page};
+  }).filter(s => s.body);
+}
+async function pdfImport(f) {
+  modal('<h3>📄 Píseň z PDF</h3><p id="pdf_s">Načítám…</p><div class="mfoot"><span class="sp"></span><button data-act="close">Zavřít</button></div>');
+  const box = $('#pdf_s');
+  let list; try { list = await pdfRead(new Uint8Array(await f.arrayBuffer()), t => { box.textContent = t; }); if (!list.length) throw new Error('nenašel jsem v něm žádnou píseň'); }
+  catch (e) { box.textContent = 'Nepovedlo se: ' + (e && e.name === 'PasswordException' ? 'PDF je zamčené heslem' : e && e.name === 'InvalidPDFException' ? 'soubor není platné PDF' : e.message || e) + '.'; return; }
+  if (!box.isConnected) return; // okno mezitím zavřel
+  const nm = f.name.replace(/\.pdf$/i, '');
+  if (list.length === 1) {
+    const s = list[0]; webModal();
+    $('#w_q').value = ''; $('#w_txt').value = s.body; $('#w_t').value = s.title || nm; $('#w_a').value = s.artist || ''; $('#w_t').dataset.man = $('#w_a').dataset.man = '1'; webUpd();
+    $('#w_res').innerHTML = `<p class="wtip">Načteno z PDF <b>${esc(f.name)}</b>. Zkontroluj název, text a akordy${s.nch ? '' : ' – <b>žádné akordy jsem v něm nenašel</b>'}.</p>`; return;
+  }
+  const some = list.some(s => s.nch);
+  modal(`<h3>📄 ${esc(f.name)}</h3><p>Našel jsem ${list.length} písní. Vyber, které uložit:</p><div class="plist">${list.map((s, i) => `<label><input type="checkbox" value="${i}"${s.nch || !some ? ' checked' : ''}> <b>${esc(s.title || 'Bez názvu, strana ' + s.page)}</b>${s.artist ? ' – ' + esc(s.artist) : ''}${s.nch ? '' : ' <small>bez akordů</small>'}</label>`).join('')}</div>
+    <div class="mfoot"><button data-pd="none">Zrušit výběr</button><span class="sp"></span><button data-act="close">Zrušit</button><button data-pd="ok" class="pri">Uložit vybrané</button></div>`, e => {
+    const b = e.target.closest('[data-pd]'); if (!b) return; const ck = $$('.plist input');
+    if (b.dataset.pd === 'none') { ck.forEach(c => { c.checked = false; }); return; }
+    const have = new Set(db.songs.map(s => norm(P(s).title) + '|' + norm(P(s).artist))); let n = 0, dup = 0;
+    ck.filter(c => c.checked).forEach(c => { const s = list[+c.value], t = s.title || `${nm}, strana ${s.page}`; if (have.has(norm(t) + '|' + norm(s.artist))) { dup++; return; } db.songs.push({id: uid(), text: `{title: ${t}}\n${s.artist ? `{artist: ${s.artist}}\n` : ''}\n${s.body}\n`, transpose: 0, updated: Date.now()}); n++; });
+    if (!n && !dup) { toast('Nic není vybráno'); return; }
+    save(); closeModal(); renderList(); toast(`Uloženo písní: ${n}` + (dup ? `, přeskočeno (už je máš): ${dup}` : ''));
+  });
 }
 
 /* ============ data: načtení, import, export ============ */
@@ -1830,6 +1964,8 @@ function exportHTML() {
   download(`zpevnik-s-pisnemi-${stamp()}.html`, html, 'text/html;charset=utf-8');
 }
 async function importFiles(files) {
+  const isP = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf', pdf = files.filter(isP); files = files.filter(f => !isP(f));
+  if (pdf.length) { if (pdf.length > 1) toast('PDF načítám po jednom – beru první'); await pdfImport(pdf[0]); if (!files.length) return; }
   let added = 0, updated = 0, inList = '';
   for (const f of files) {
     const t = cleanText(await f.text());
@@ -3462,13 +3598,14 @@ $('#modal').addEventListener('click', e => {
 function dataMenu() {
   modal(`<h3>Data – import a export</h3><div class="menu">
     <button data-d="import" class="pri">⬆ Importovat soubory<small>ChordPro (.cho, .chopro, .crd, .pro), text s akordy nad řádky (.txt) nebo záloha (.json). Lze vybrat více souborů najednou.</small></button>
+    <button data-d="pdf">📄 Píseň z PDF<small>PDF s textem a akordy, i celý zpěvník. Naskenované stránky a noty ne.</small></button>
     <button data-d="html">📱 Stáhnout aplikaci i s písněmi (.html)<small>Jeden soubor s celou aplikací a všemi písněmi – zkopíruj do mobilu nebo jiného počítače a otevři v prohlížeči. Písně se při otevření sloučí s tím, co tam už je.</small></button>
     <button data-d="json">💾 Záloha všech písní (.json)<small>Na přenos mezi zařízeními (včetně poznámek a transpozic) – na druhém zařízení stačí importovat; novější verze písně vyhrává.</small></button>
     <button data-d="cho">📄 Všechny písně jako ChordPro (.cho)<small>Pro jiné aplikace (OnSong, SongBook, ChordPro…)</small></button>
   </div><div class="mfoot"><span style="font-size:12px;color:var(--muted)">Písně se ukládají jen v tomto prohlížeči – dělej si občas zálohu.</span><span class="sp"></span><button data-act="close">Zavřít</button></div>`, e => {
     const d = e.target.closest('[data-d]')?.dataset.d; if (!d) return;
     closeModal();
-    if (d === 'import') $('#fileIn').click();
+    if (d === 'import' || d === 'pdf') $('#fileIn').click();
     else if (d === 'html') exportHTML();
     else if (d === 'json') exportJSON();
     else if (d === 'cho') exportCho();

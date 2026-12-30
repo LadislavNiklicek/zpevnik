@@ -41,6 +41,8 @@ Tlačítko **🌐 Z webu** nahoře. Jsou tři cesty:
 
 **3. Zkopírovaný text** – pro weby, které stahování nepustí (např. **Ultimate Guitar** a **pisnicky-akordy.cz** mají ochranu proti robotům). Tlačítka *Hledat jinde* web rovnou otevřou. Zkopíruj text písně i s akordy a klepni na **📋 Vložit** (na iPhonu potvrď bublinu *Vložit*). Akordy mohou být na řádku nad textem nebo v [hranatých závorkách].
 
+**4. PDF** – **📄 Z PDF** v ručním vkládání, nebo **⇅ Data → Píseň z PDF**. Funguje PDF, ve kterém je text (z Wordu, vytištěné z webu, zpěvník), i ve dvou sloupcích; akordy nad řádkem se umístí podle polohy na stránce. Když je v PDF víc písní, vybereš si, které uložit. Naskenované stránky, fotky a noty appka nepřečte a řekne to. Soubor zůstává v zařízení, nikam se neposílá. Čtečka (pdf.js od Mozilly) se stáhne při prvním použití, pak funguje i bez signálu.
+
 Název a interpret se doplní samy, refrény (R:, ®:, [Chorus]) a čísla slok se rozpoznají. **Uložit** píseň otevře a díky synchronizaci se objeví i na ostatních zařízeních. **Uložit a upravit** ji rovnou otevře v editoru.
 
 Rozpracovaný text si okno pamatuje, takže nevadí přepínat mezi Safari a zpěvníkem. Uložené písně fungují i bez signálu, hledání a stahování signál potřebuje.
