@@ -234,6 +234,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
 #stBody .fg{position:relative}
 #stBody .fg .sb{border:.09em solid var(--k);border-left-width:.12em;border-radius:.3em}
 #stMeas.mx .sb{border:.09em solid var(--k);border-left-width:.12em}
+#stage .sx .ow{align-items:flex-end}#stage .oo{display:block}#stage .oc{display:block;font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;font-size:1em;line-height:.98;padding-right:.25em}
 #stage .cm.od{font-style:normal;font-weight:800;opacity:1;font-size:.72em}
 .fe{margin-left:.6em;white-space:nowrap;color:var(--sink)}
 .fsv{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
@@ -2609,12 +2610,14 @@ function stStack(d, tr, near) {
       const p0 = cut ? cut.slice(0, p).reduce((a, b) => a + b, 0) : p * size, it = ok.slice(p0, p0 + (cut ? cut[p] : size)); if (!it.length) break;
       const lab = it.map((x, i) => `<span class="chip vb${i}">${esc(x.codes.join(' '))}</span>`).join(' ') + ` ${esc(g.title)} ${stMod(p ? null : c.mod, tr)}`;
       let k = 0; const lines = [], base = stTx(c.rep), held = stHeld(c.rep.lines);
-      const odd = j => near && g.kind === 'v' ? it.map((x, i) => { const o = x.b !== c.rep && !stPoor(x.b.f) && stTx(x.b)[j], u = l => l.chs.filter((c, i, a) => c !== a[i - 1]).join(), h = o && o.chs.length && u(o) !== u(base[j]); return h ? `<span class="cm od v${i}">\u0001${i}\u0001${ST.ch ? ' ' + (j + 1) + '. řádek' : ''}: ${esc(o.chs.map(z => transposeChord(z, tr)).join(' '))}</span>` : ''; }).filter(Boolean) : [];
+      const odd = (j, done = []) => near && g.kind === 'v' ? it.map((x, i) => { if (done[i]) return ''; const o = x.b !== c.rep && !stPoor(x.b.f) && stTx(x.b)[j], u = l => l.chs.filter((c, i, a) => c !== a[i - 1]).join(), h = o && o.chs.length && u(o) !== u(base[j]); return h ? `<span class="cm od v${i}">\u0001${i}\u0001${ST.ch ? ' ' + (j + 1) + '. řádek' : ''}: ${esc(o.chs.map(z => transposeChord(z, tr)).join(' '))}</span>` : ''; }).filter(Boolean) : [];
+      // sloka, která má na řádku jiné akordy, je dostane celé nad svůj text (menší, svojí barvou)
+      const mine = j => near && g.kind === 'v' ? it.map(x => { const o = x.b !== c.rep && !stPoor(x.b.f) && stTx(x.b)[j], u = l => l.chs.filter((c, i, a) => c !== a[i - 1]).join(); if (!o || !o.chs.length || u(o) === u(base[j])) return null; const q = stCuts(o); return q.t === x.r[j].t ? q.c : null; }) : [];
       if (ST.ch) lines.push(...stLines(c.rep, tr), ...base.flatMap((_, j) => odd(j)));
       else for (const l of c.rep.lines) {
         if (l.t !== 'ly' || !stHas(stText(l))) { lines.push(...stLines({lines: [l]}, tr)); continue; }
-        const h = held.get(l), at = h ? [{pos: 0, ch: [h]}] : null;
-        lines.push(stStackLine(at ? {...R[k], c: at} : R[k], it.map(x => at ? {t: x.r[k].t, c: at} : x.r[k]), tr, near), ...odd(k)); k++;
+        const h = held.get(l), at = h ? [{pos: 0, ch: [h]}] : null, ow = mine(k);
+        lines.push(stStackLine(at ? {...R[k], c: at} : R[k], it.map(x => at ? {t: x.r[k].t, c: at} : x.r[k]), tr, near, ow), ...odd(k, ow)); k++;
       }
       out.push({kind: g.kind + (c.mod && !p ? ' mod' : ''), lab, lines, g, m: p ? null : c.mod, its: it});
     }
@@ -2622,7 +2625,7 @@ function stStack(d, tr, near) {
   }
   return out;
 }
-function stStackLine(m, rows, tr, solid) { // solid: řádek se nikdy neláme (kreslené šipky)
+function stStackLine(m, rows, tr, solid, own = []) { // own: vlastní akordy sloky nad jejím řádkem; // solid: řádek se nikdy neláme (kreslené šipky)
   const seg = [], cut = (r, i) => i < 0 ? 0 : i < r.c.length ? r.c[i].pos : r.t.length;
   for (let i = -1; i < m.c.length; i++) {
     const w = rows.map(r => [r.t, cut(r, i), cut(r, i + 1)]);
@@ -2630,14 +2633,23 @@ function stStackLine(m, rows, tr, solid) { // solid: řádek se nikdy neláme (k
     // dlouhý úsek bez akordu se rozdělí po slovech, aby se řádek mohl zalomit
     const len = Math.max(...w.map(([, a, z]) => z - a)), n = solid ? 1 : Math.max(1, Math.round(len / 15));
     const cuts = w.map(([t, a, z]) => { const o = [a]; for (let j = 1; j < n; j++) { const x = a + (z - a) * j / n; let best = z; for (let p = o[j - 1] + 1; p < z; p++) if (/\s/.test(t[p - 1]) && !/\s/.test(t[p]) && Math.abs(p - x) < Math.abs(best - x)) best = p; o.push(best); } o.push(z); return o; });
-    for (let j = 0; j < n; j++) seg.push({ch: !j && i >= 0 ? m.c[i].ch.map(c => transposeChord(c, tr)).join(' ') : '', tx: w.map(([t], v) => { const x = t.slice(cuts[v][j], cuts[v][j + 1]); return {x, hy: /\p{L}$/u.test(x) && /^\p{L}/u.test(t.slice(cuts[v][j + 1]))}; })});
+    for (let j = 0; j < n; j++) seg.push({ch: !j && i >= 0 ? m.c[i].ch.map(c => transposeChord(c, tr)).join(' ') : '', tx: w.map(([t], v) => { const x = t.slice(cuts[v][j], cuts[v][j + 1]); return {x, a: cuts[v][j], z: cuts[v][j + 1], hy: /\p{L}$/u.test(x) && /^\p{L}/u.test(t.slice(cuts[v][j + 1]))}; })});
   }
   // úseky dělené uvnitř slova drží pohromadě (nejvýš tři), aby se řádek nezalomil v půlce slova
   let h = '', open = 0; const bare = solid && !seg.some(g => g.ch); // řádek bez akordů nepotřebuje místo nad textem
-  seg.filter(g => g.ch || g.tx.some(x => x.x.trim())).forEach((g, i, all) => {
+  const used = own.map(() => 0), all0 = seg.filter(g => g.ch || g.tx.some((x, v) => x.x.trim() || (own[v] && own[v].some(c => c.pos >= x.a && c.pos < x.z))));
+  const line = (x, v, end) => {
+    const cl = `v v${v}${x.hy ? ' hy' : ''}`; if (!own[v]) return `<span class="${cl}">${x.x.trim() ? esc(x.x) : '&nbsp;'}</span>`;
+    const c = []; while (used[v] < own[v].length && (end || own[v][used[v]].pos < x.z)) c.push(own[v][used[v]++]);
+    const at = c.map(q => Math.max(0, Math.min(x.x.length, q.pos - x.a))), o = [];
+    if (!c.length || x.x.slice(0, at[0]).length) o.push(['', x.x.slice(0, c.length ? at[0] : undefined)]);
+    c.forEach((q, i) => o.push([q.ch.map(y => transposeChord(y, tr)).join(' '), x.x.slice(at[i], i + 1 < c.length ? at[i + 1] : undefined)]));
+    return `<span class="${cl} ow">${o.map(([h, t]) => `<span class="oo"><span class="oc">${esc(h) || '&nbsp;'}</span>${t.trim() ? esc(t) : '&nbsp;'}</span>`).join('')}</span>`;
+  };
+  all0.forEach((g, i, all) => {
     const hy = i + 1 < all.length && (g.tx[0].hy || g.tx.filter(x => x.hy).length * 2 >= g.tx.length);
     if (!open && hy) { h += '<span class="nb">'; open = 1; }
-    h += `<span class="sx">${bare ? '' : `<span class="c">${esc(g.ch) || '&nbsp;'}</span>`}${g.tx.some(x => x.x.trim()) ? g.tx.map((x, v) => `<span class="v v${v}${x.hy ? ' hy' : ''}">${x.x.trim() ? esc(x.x) : '&nbsp;'}</span>`).join('') : ''}</span>`;
+    h += `<span class="sx">${bare ? '' : `<span class="c">${esc(g.ch) || '&nbsp;'}</span>`}${g.tx.some(x => x.x.trim()) || own.some(Boolean) ? g.tx.map((x, v) => line(x, v, i === all.length - 1)).join('') : ''}</span>`;
     if (open && (!hy || open === 3)) { h += '</span>'; open = 0; } else if (open) open++;
   });
   return h;
