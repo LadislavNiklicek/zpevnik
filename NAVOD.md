@@ -33,7 +33,7 @@ Gist je zároveň automatická záloha – na GitHubu je u něj celá historie v
 Klíč zůstává jen v zařízení (nejde do zálohy ani do exportu aplikace).
 
 ## Píseň z webu (např. na jam session)
-Píseň, která má jen akordy, má nahoře tlačítko **🌐 Doplnit text z webu** (jinak v nabídce ⋯): samo vyhledá název a vybraná verze nahradí text i akordy. Název, interpret a seznamy zůstanou.
+Píseň, která má jen akordy, má nahoře tlačítko **🌐 Doplnit text z webu** (jinak v nabídce ⋯): samo vyhledá název a vybraná verze nahradí text i akordy. Název, interpret a seznamy zůstanou. Takové písně najdeš tlačítkem **Bez textu** nad seznamem písní.
 
 Tlačítko **🌐 Z webu** nahoře. Jsou tři cesty:
 

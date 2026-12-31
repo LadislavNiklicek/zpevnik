@@ -45,6 +45,9 @@ select,input[type=text],input[type=number],input[type=search],textarea{backgroun
 #lbar button{flex:none}
 #lbar button[hidden]{display:none}
 #count{font-size:12px;color:var(--muted);padding:4px 10px}
+#crow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-right:10px}
+#notxt{font-size:13px;min-height:40px;padding:4px 12px;margin:4px 0;white-space:nowrap}
+#notxt.on{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:700}
 #list{flex:1;overflow:auto;padding:0 6px 20px}
 #list .it{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:none;padding:7px 10px;min-height:0;white-space:normal}
 #list .it:hover{background:var(--hover)}
@@ -341,7 +344,7 @@ details.wman summary{cursor:pointer;color:var(--muted);font-size:14px;padding:4p
   <aside id="side">
     <div class="sh"><input type="search" id="q" placeholder="Hledat název, interpreta, text…" autocomplete="off">
       <div id="lbar"><select id="lsel" title="Seznam písní" aria-label="Seznam písní"></select><button id="ledit" title="Upravit seznam: písně, název, smazání" aria-label="Upravit seznam" hidden>✎</button></div></div>
-    <div id="count"></div>
+    <div id="crow"><div id="count"></div><button id="notxt" aria-pressed="false" title="Ukáže jen písně, které mají akordy, ale nemají text" hidden></button></div>
     <div id="list"></div>
   </aside>
   <main id="main"></main>
@@ -1661,7 +1664,7 @@ function webBuild() {
   return (t ? `{title: ${t}}\n` : '') + (a ? `{artist: ${a}}\n` : '') + '\n' + body + '\n';
 }
 let webTarget = null; // píseň, které se doplňuje text (jinak se ukládá nová)
-const noLyrics = song => !song.text.split('\n').some(anSung);
+const noLyrics = song => { if (song._nt !== song.text) { song._nt = song.text; song._nl = !song.text.split('\n').some(anSung); } return song._nl; };
 function webModal(target) {
   webTarget = target || null;
   let dr = {}; if (webTarget) dr = {q: P(webTarget).title}; else try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
@@ -2084,9 +2087,13 @@ function renderList() {
   $('#ledit').hidden = !cl;
   let items = sortedSongs(), all = items.length;
   if (cl) { items = items.filter(s => songLists(s).includes(cl)); all = items.length; }
+  const nt = items.filter(noLyrics), nb = $('#notxt');
+  nb.hidden = !nt.length && !state.notxt; nb.textContent = `${state.notxt ? '✓ ' : ''}Bez textu (${nt.length})`;
+  nb.classList.toggle('on', !!state.notxt); nb.setAttribute('aria-pressed', !!state.notxt);
+  if (state.notxt) { items = nt; all = nt.length; }
   if (q) items = items.filter(s => { const p = P(s); return norm(p.title + ' ' + p.artist).includes(q) || (q.length > 2 && norm(s.text.replace(/\[[^\]]*\]|\{[^}]*\}/g, '')).includes(q)); });
   $('#count').textContent = q ? `${items.length} z ${all} písní` : `${all} písní`;
-  $('#list').innerHTML = items.map(s => { const p = P(s); return `<button class="it${s.id === state.id ? ' act' : ''}" data-id="${s.id}"><b>${esc(p.title || 'Bez názvu')}</b>${p.artist ? `<span>${esc(p.artist)}</span>` : ''}</button>`; }).join('') || `<p style="padding:10px;color:var(--muted)">Nic nenalezeno${cl ? ` v seznamu ${esc(cl)}` : ''}.</p>`;
+  $('#list').innerHTML = items.map(s => { const p = P(s); return `<button class="it${s.id === state.id ? ' act' : ''}" data-id="${s.id}"><b>${esc(p.title || 'Bez názvu')}</b>${p.artist ? `<span>${esc(p.artist)}</span>` : ''}</button>`; }).join('') || `<p style="padding:10px;color:var(--muted)">${state.notxt && !all ? 'Všechny písně tady už text mají.' : `Nic nenalezeno${cl ? ` v seznamu ${esc(cl)}` : ''}${state.notxt ? ' mezi písněmi bez textu' : ''}.`}</p>`;
 }
 
 /* ============ zobrazení písně ============ */
@@ -3844,6 +3851,7 @@ document.addEventListener('keydown', e => {
 $('#q').addEventListener('input', renderList);
 $('#lsel').addEventListener('change', e => { const v = e.target.value; if (v === '+') { renderList(); listModal(''); } else pickList(v.slice(1)); });
 $('#ledit').addEventListener('click', () => listModal(curList()));
+$('#notxt').addEventListener('click', () => { state.notxt = !state.notxt; $('#list').scrollTop = 0; renderList(); });
 $('#list').addEventListener('click', e => { const b = e.target.closest('[data-id]'); if (b) location.hash = 's=' + b.dataset.id; });
 $('#bar').addEventListener('click', e => {
   const a = e.target.closest('[data-act]')?.dataset.act;
