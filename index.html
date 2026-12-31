@@ -1627,10 +1627,11 @@ async function webSearch() {
   const tok = webRes.tok = {};
   $('#w_res').innerHTML = SOURCES.map(s => `<div class="wsrc" data-src="${s.k}"><h4>${esc(s.name)} <small>hledám…</small></h4><div class="wres"></div></div>`).join('')
     + `<div class="wsrc"><h4>Hledat jinde <small>otevře web; pak zkopíruj adresu písně nebo její text a dej 📋</small></h4><div class="wsites">${WEB_SITES.filter(x => x.k !== 'sm').map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}<button data-w="paste">📋 Vložit</button></div></div>`;
+  const wa = webTarget ? norm(P(webTarget).artist).split(/[^\p{L}]+/u).filter(w => w.length > 3) : [], same = x => wa.some(w => norm(x.artist).includes(w)) ? 0 : 1;
   const nq = norm(q), hit = x => { const t = norm(x.title); return t === nq ? 0 : (' ' + t.replace(/[^\p{L}\d]+/gu, ' ')).includes(' ' + nq) ? 1 : nq.split(' ').every(w => norm(x.title + ' ' + x.artist).includes(w)) ? 2 : 3; };
   await Promise.all(SOURCES.map(async s => {
     let list, err = '';
-    try { list = (await s.search(q)).map((x, i) => [hit(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).filter((x, i, l) => x[0] < 3 || l[0][0] === 3).map(x => x[2]); } catch (e) { err = e.message || String(e); }
+    try { list = (await s.search(q)).map((x, i) => [hit(x), i, x]).sort((a, b) => a[0] - b[0] || same(a[2]) - same(b[2]) || a[1] - b[1]).filter((x, i, l) => x[0] < 3 || l[0][0] === 3).map(x => x[2]); } catch (e) { err = e.message || String(e); }
     if (webRes.tok !== tok || !$('#w_res')) return;
     webRes[s.k] = list || [];
     const box = $(`.wsrc[data-src="${s.k}"]`);
@@ -1659,16 +1660,20 @@ function webBuild() {
   body = body.split('\n').filter(l => !/^\s*\{\s*(title|t|artist|a)\s*:/i.test(l)).join('\n').replace(/^\n+/, '');
   return (t ? `{title: ${t}}\n` : '') + (a ? `{artist: ${a}}\n` : '') + '\n' + body + '\n';
 }
-function webModal() {
-  let dr = {}; try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
-  modal(`<h3>🌐 Píseň z webu</h3>
+let webTarget = null; // píseň, které se doplňuje text (jinak se ukládá nová)
+const noLyrics = song => !song.text.split('\n').some(anSung);
+function webModal(target) {
+  webTarget = target || null;
+  let dr = {}; if (webTarget) dr = {q: P(webTarget).title}; else try { dr = JSON.parse(localStorage.getItem(WEB_LS) || '{}'); } catch (e) {}
+  modal(`<h3>${webTarget ? '🌐 Doplnit text: ' + esc(P(webTarget).title) : '🌐 Píseň z webu'}</h3>
     <div class="wsearch"><input type="search" id="w_q" placeholder="Název písně, nebo adresa stránky (https://…)" value="${esc(dr.q || '')}" enterkeyhint="search" autocomplete="off"><button data-w="search" class="pri">🔍 Hledat</button></div>
+    ${webTarget ? '<p class="wtip">Vyber verzi, zkontroluj ji v náhledu a ulož. Nahradí text i akordy téhle písně; název, interpret a seznamy zůstanou.</p>' : ''}
     <p class="wtip">Hledá na třech webech najednou. Z jiného webu: zkopíruj adresu stránky s písní a vlož ji sem nahoru.</p>
     <div id="w_res"></div>
     <details class="wman"${proxyUrl() ? '' : ' open'}><summary>Ručně: jiný web a vložení zkopírovaného textu</summary>
     <div class="wsites">${WEB_SITES.map(x => `<button data-w="${x.k}">🌐 ${esc(x.name)}</button>`).join('')}</div>
     <p class="wtip" id="w_tip">Otevři píseň na webu, zkopíruj její text i s akordy, vrať se sem a klepni na <b>Vložit</b>. Akordy nad textem se převedou samy.</p>
-    <div class="wpaste"><button data-w="paste">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small> <button data-w="pdf">📄 Z PDF</button></div>
+    <div class="wpaste"><button data-w="paste">📋 Vložit ze schránky</button><small>nebo text vlož do pole (podržet → Vložit)</small>${webTarget ? '' : ' <button data-w="pdf">📄 Z PDF</button>'}</div>
     </details>
     <textarea id="w_txt" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Sem vlož zkopírovaný text písně…">${esc(dr.txt || '')}</textarea>
     <div class="mgrid"><label>Název<input type="text" id="w_t" autocomplete="off" value="${esc(dr.t || '')}"></label><label>Interpret<input type="text" id="w_a" autocomplete="off" value="${esc(dr.a || '')}"></label></div>
@@ -1697,6 +1702,17 @@ function webModal() {
     } else if (w === 'save' || w === 'edit' || w === 'flow') {
       if (!$('#w_txt').value.trim()) { toast('Nejdřív vlož text písně.'); return; }
       if (!$('#w_t').value.trim()) $('#w_t').value = q || 'Píseň z webu';
+      if (webTarget) {
+        const song = db.songs.find(x => x.id === webTarget.id); if (!song) { toast('Píseň už ve zpěvníku není.'); return; }
+        const o = P(song), l = songLists(song);
+        $('#w_t').value = o.title || $('#w_t').value; $('#w_a').value = o.artist || $('#w_a').value;
+        const nt = webBuild();
+        if (noLyrics({text: nt}) && !confirm('V tomhle textu nejsou žádná slova, jen akordy. Uložit i tak?')) return;
+        song.text = nt; song.transpose = 0; song.updated = Date.now(); if (l.length) setLists(song, l); save();
+        closeModal(); toast('Text doplněn');
+        if (w === 'edit') location.hash = 'e=' + song.id; else { route(); if (w === 'flow') anModal(song); }
+        return;
+      }
       const text = webBuild(), p = parse(text);
       const dup = db.songs.find(s => { const o = P(s); return norm(o.title) === norm(p.title) && norm(o.artist) === norm(p.artist); });
       if (dup && !confirm(`Píseň „${p.title}“ už ve zpěvníku máš. Uložit ji i tak jako novou?`)) return;
@@ -1717,10 +1733,11 @@ function webModal() {
   if (dr.t) $('#w_t').dataset.man = '1';
   if (dr.a) $('#w_a').dataset.man = '1';
   webUpd();
-  if (!dr.q && !dr.txt) setTimeout(() => $('#w_q')?.focus(), 30);
+  if (webTarget) webSearch();
+  else if (!dr.q && !dr.txt) setTimeout(() => $('#w_q')?.focus(), 30);
 }
 function webDraft() {
-  if (!$('#w_q')) return;
+  if (!$('#w_q') || webTarget) return;
   try { localStorage.setItem(WEB_LS, JSON.stringify({q: $('#w_q').value, txt: $('#w_txt').value, t: $('#w_t').dataset.man ? $('#w_t').value : '', a: $('#w_a').dataset.man ? $('#w_a').value : ''})); } catch (e) {}
 }
 function webUpd(fill) {
@@ -2107,6 +2124,7 @@ function renderView(keepScroll) {
   main.innerHTML = `<div class="vbar">
     <button class="mob ghost" data-act="back" title="Zpět">←</button>
     <button data-act="stage" class="pri bigbtn" title="Velké zobrazení na pódium: co největší písmo přes celou obrazovku (klávesa V)">⛶ VELKÉ</button>
+    ${noLyrics(song) ? '<button data-act="addtext" class="anbtn" title="Najde píseň na webu a doplní do ní text i s akordy">🌐 Doplnit text z webu</button>' : ''}
     ${anNeeds(song) ? '<button data-act="flow" class="anbtn" title="Rozebere píseň na sloky a refrény, aby fungovaly šipky">⇢ Připravit šipky</button>' : ''}
     <div class="grp" title="Transpozice"><button data-act="tr-">−</button><span class="trl">${tr ? (tr > 0 ? '+' : '') + tr : 'tón.'}</span><button data-act="tr+">+</button></div>
     <select data-act="instr" title="Nástroj pro akordové značky">${Object.entries(INSTR).map(([k, v]) => `<option value="${k}"${k === st.instrument ? ' selected' : ''}>${v.name}</option>`).join('')}</select>
@@ -2130,6 +2148,7 @@ function moreMenu() {
   modal(`<h3>Píseň</h3><div class="menu">
     <button data-m="edit">✏️ Upravit text</button>
     <button data-m="flow">⇢ Rozebrat pro šipky<small>Určí sloky, refrény a mezihry, doplní chybějící akordy. Před uložením ukáže návrh.</small></button>
+    <button data-m="addtext">🌐 Doplnit text z webu<small>Najde píseň na webu a nahradí text i akordy verzí, kterou vybereš.</small></button>
     <button data-m="chords">${st.chords ? '🙈 Skrýt akordy' : '🎸 Zobrazit akordy'}</button>
     <button data-m="notes">${st.notes ? '🙈 Skrýt poznámky' : '📝 Zobrazit poznámky'}</button>
     <button data-m="bass">${st.bass ? '𝄢 Skrýt basové taby' : '𝄢 Zobrazit basové taby'}</button>
@@ -2147,6 +2166,7 @@ function moreMenu() {
     closeModal();
     if (m === 'edit') location.hash = 'e=' + song.id;
     else if (m === 'flow') anModal(song);
+    else if (m === 'addtext') webModal(song);
     else if (m === 'lists') songListsModal(song);
     else if (m === 'chords') { st.chords = !st.chords; save(); renderView(true); }
     else if (m === 'notes') { st.notes = !st.notes; save(); renderView(true); }
@@ -3887,6 +3907,7 @@ $('#main').addEventListener('click', e => {
     if (a === 'back') location.hash = '';
     else if (a === 'stage') stageOpen();
     else if (a === 'flow') anModal(song);
+    else if (a === 'addtext') webModal(song);
     else if (a === 'tr-' || a === 'tr+') { song.transpose = (((song.transpose || 0) + (a === 'tr+' ? 1 : -1)) + 17) % 12 - 5; song.updated = Date.now(); save(); renderView(true); }
     else if (a === 'tg-diagrams') { st.diagrams = !st.diagrams; save(); renderView(true); }
     else if (a === 'tg-bass') { st.bass = !st.bass; save(); renderView(true); }

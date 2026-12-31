@@ -33,6 +33,8 @@ Gist je zároveň automatická záloha – na GitHubu je u něj celá historie v
 Klíč zůstává jen v zařízení (nejde do zálohy ani do exportu aplikace).
 
 ## Píseň z webu (např. na jam session)
+Píseň, která má jen akordy, má nahoře tlačítko **🌐 Doplnit text z webu** (jinak v nabídce ⋯): samo vyhledá název a vybraná verze nahradí text i akordy. Název, interpret a seznamy zůstanou.
+
 Tlačítko **🌐 Z webu** nahoře. Jsou tři cesty:
 
 **1. Hledání podle názvu** – napiš název (případně i interpreta) a klepni na **🔍 Hledat**. Výsledky ze supermusic.cz, akordy.kytary.cz a velkyzpevnik.cz se ukážou najednou pod sebou. Klepni na verzi, kterou chceš, zkontroluj náhled a dej **Uložit**. Když se nelíbí, klepni na jinou.
